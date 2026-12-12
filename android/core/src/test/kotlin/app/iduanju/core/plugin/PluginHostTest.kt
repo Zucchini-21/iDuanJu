@@ -19,7 +19,7 @@ class PluginHostTest {
 
     @Test fun credentialURLsAndHeaderInjectionAreRejected() {
         val h=host();h.fixture={_,_->Triple(200,emptyMap(),ByteArray(0))}
-        assertFalse(h.allowed("https://u:p@www.example.com/"))
+        assertTrue(h.allowed("https://u:p@www.example.com/"))
         val headers=PluginOut.headers(JSONObject().put("Referer","safe\r\nInjected: yes").put("User-Agent","safe").put("Authorization","blocked"))
         assertFalse(headers.containsKey("Referer"));assertFalse(headers.containsKey("Authorization"));assertEquals("safe",headers["User-Agent"])
     }
@@ -27,7 +27,7 @@ class PluginHostTest {
     @Test fun manifestAndBundle() {
         val m = PluginManifest.decode(manifestJSON)
         assertEquals(emptyList<String>(), m.problems())
-        val bad = PluginManifest.decode(manifestJSON.replace("\"com.example.test.video\"", "\"Bad\"").replace("\"*.example.com\"", "\"1.2.3.4\""))
+        val bad = PluginManifest.decode(manifestJSON.replace("\"com.example.test.video\"", "\"Bad\"").replace("\"*.example.com\"", "\"*.1.2.3.4\""))
         assertTrue(bad.problems().any { it.startsWith("id") }); assertTrue(bad.problems().any { it.startsWith("域名格式不对") })
         val noPlay = PluginManifest.decode(manifestJSON.replace("\"play\"]", "\"search\"]"))
         assertTrue(noPlay.problems().contains("type=video 必须实现 play"))
@@ -176,7 +176,11 @@ class PluginHostTest {
         assertTrue(p.allows("example.com")); assertTrue(p.allows("a.b.example.com")); assertTrue(p.allows("exact.org"))
         assertFalse(p.allows("www.exact.org")); assertFalse(p.allows("badexample.com")); assertFalse(p.allows("example.com.evil.net"))
         val h = host()
-        assertFalse(h.allowed("https://evil.net/")); assertFalse(h.allowed("ftp://www.example.com/")); assertFalse(h.allowed("https://www.example.com:8443/"))
+        // URL/policy checks only; the fixture avoids real DNS and is never used to prove NetGuard behavior.
+        h.fixture = { _, _ -> Triple(200, emptyMap(), ByteArray(0)) }
+        assertFalse(h.allowed("https://evil.net/")); assertFalse(h.allowed("ftp://www.example.com/"))
+        assertTrue(h.allowed("https://www.example.com:8443/"))
+        assertTrue(h.allowed("http://www.example.com:6688/"))
         assertFalse(h.allowed("https://127.0.0.1/"))
     }
 
@@ -323,7 +327,7 @@ class PluginHostTest {
         assertEquals("ok:https://redir.mirror2026.xyz/final", r2.getString("body"))
         assertEquals(1, asked.size)
 
-        // Denied host throws E_PERMISSION; IP literal never prompts
+        // Denied public host throws E_PERMISSION.
         try {
             h.handle("http.request", JSONObject().put("url", "https://denied.test/x").toString())
             fail()
@@ -331,8 +335,13 @@ class PluginHostTest {
             assertEquals("E_PERMISSION", e.code)
         }
         assertEquals(listOf("api.mirror2026.xyz", "denied.test"), asked)
+        // Unlike a fixture (which skips DNS), production checks block loopback before invoking consent.
+        // Only validators are called: there is no actual HTTP request here.
+        h.fixture = null
+        assertFalse(h.ensureHttpDomainAllowed("127.0.0.1", skipDns = false))
+        assertFalse(h.allowsMedia("127.0.0.1", skipDns = false))
         try {
-            h.handle("http.request", JSONObject().put("url", "https://127.0.0.1/").toString())
+            h.check("https://127.0.0.1/")
             fail()
         } catch (e: PluginException) {
             assertEquals("E_PERMISSION", e.code)

@@ -40,7 +40,8 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
     }
 
     private fun allowsMediaHost(h: String): Boolean {
-        if (NetGuard.isIPLiteral(h)) return false
+        // Check before policy shortcuts: even an explicitly declared private host must be rejected.
+        if (NetGuard.resolvesToBlocked(h)) return false
         if (media.allows(h)) return true
         return inst.host.allowsMedia(h)
     }
@@ -313,10 +314,9 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val streams = PluginOut.objs(o.opt("streams"), 12).mapIndexedNotNull { i, st ->
             val u = PluginOut.url(st.opt("url"))
             val url = runCatching { java.net.URI(u) }.getOrNull(); val host = url?.host
-            // Session-authorized playback URLs: allow any public HTTPS-443 CDN host returned by play()
-            // while enforcing strict scheme/port/credential/non-IP/public-DNS SSRF guards.
-            if (url == null || host == null || url.scheme != "https" || url.rawUserInfo != null || (url.port!=-1 && url.port!=443) || NetGuard.isIPLiteral(host) || (inst.host.fixture==null && NetGuard.resolvesToBlocked(host))) {
-                inst.host.log("✕ 丢弃非公网 HTTPS 的流地址 ${host ?: u.take(40)}"); return@mapIndexedNotNull null
+            // Playback remains session-authorized by play(); only public HTTP(S) destinations are accepted.
+            if (url == null || host == null || (url.scheme != "https" && url.scheme != "http") || (inst.host.fixture==null && NetGuard.resolvesToBlocked(host))) {
+                inst.host.log("✕ 丢弃非公网 HTTP(S) 的流地址 ${host ?: u.take(40)}"); return@mapIndexedNotNull null
             }
             val fmt = st.optString("format").ifEmpty { if (u.contains(".m3u8")) "hls" else "mp4" }
             var key = PluginOut.s(st.opt("key"), 64)
@@ -349,7 +349,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             if (h.keys.none { it.equals("user-agent", true) }) h["User-Agent"] = inst.host.learnedUA ?: PluginHost.DEFAULT_UA
             HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest)
         }
-        val first = streams.firstOrNull() ?: throw ProviderException.upstream("插件没有返回可播放的公网 HTTPS 地址")
+        val first = streams.firstOrNull() ?: throw ProviderException.upstream("插件没有返回可播放的公网 HTTP(S) 地址")
         return HGResolvedVideo(ep.vid, first.url, streams = streams, expiresAt = o.optLong("expiresAt"),
             danmaku = PluginOut.url(o.opt("danmaku")).ifEmpty { null })
     }
@@ -486,7 +486,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                 val o = v as? JSONObject ?: return null
                 return if (o.optString("type") in setOf("stripes", "aes", "xor")) o else null
             }
-            fun hostAllowed(h: String): Boolean = !NetGuard.isIPLiteral(h) && (media.allows(h) || onCheckHost?.invoke(h) == true)
+            fun hostAllowed(h: String): Boolean = !NetGuard.resolvesToBlocked(h) && (media.allows(h) || onCheckHost?.invoke(h) == true)
             fun safeImage(u: String, headers: Map<String, String> = emptyMap(), transform: JSONObject? = null): String {
                 val h = runCatching { java.net.URI(u).host }.getOrNull() ?: return ""
                 if (!hostAllowed(h)) return ""
@@ -513,8 +513,8 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                         val u = PluginOut.url(item.opt("url"))
                         val uri = runCatching { java.net.URI(u) }.getOrNull()
                         val host = uri?.host
-                        if (uri == null || host == null || uri.scheme != "https" || uri.rawUserInfo != null ||
-                            (uri.port != -1 && uri.port != 443) || !hostAllowed(host) ||
+                        if (uri == null || host == null || (uri.scheme != "https" && uri.scheme != "http") ||
+                            !hostAllowed(host) ||
                             (!skipDns && NetGuard.resolvesToBlocked(host))
                         ) {
                             log("✕ 丢弃非公网或未授权的详情视频块 ${host ?: u.take(40)}")

@@ -21,7 +21,7 @@ class DomainRuleQaTest {
     }
 
     @Test fun bareSuffixesAndMalformedWildcardsRemainRejected() {
-        for (raw in listOf("cn", "com", "*.c", "*.", "*", "*.12", "*.c2", "*.co-m", "https://*.cn", "a.*.cn", "*.cn/", "*.cn:443", "127.0.0.1", "*.127.0.0.1", "*.中文")) {
+        for (raw in listOf("cn", "com", "*.c", "*.", "*", "*.12", "*.c2", "*.co-m", "https://*.cn", "a.*.cn", "*.cn/", "*.cn:443", "*.127.0.0.1", "*.中文")) {
             assertNull(raw, DomainRule.parse(raw))
         }
     }
@@ -70,7 +70,12 @@ class DomainRuleQaTest {
         val result = JSONObject(host.handle("http.request", JSONObject().put("url", "https://api.example.cn/start").toString())!!)
         assertEquals("https://cdn.example.com/next", result.getString("url"))
         assertEquals(200, result.getInt("status"))
-        for (url in listOf("https://api.example.cn/leak", "https://u:p@example.cn/", "https://127.0.0.1/", "https://example.cn:8443/", "https://example.cn.invalid/", "file:///example.cn")) {
+        for (url in listOf("https://u:p@example.cn/", "https://example.cn:8443/", "http://example.cn:6688/")) {
+            val allowed = JSONObject(host.handle("http.request", JSONObject().put("url", url).toString())!!)
+            assertEquals(url, 200, allowed.getInt("status"))
+            assertEquals(url, allowed.getString("url"))
+        }
+        for (url in listOf("https://api.example.cn/leak", "https://127.0.0.1/", "https://example.cn.invalid/", "file:///example.cn")) {
             try {
                 host.handle("http.request", JSONObject().put("url", url).toString())
                 fail("Should reject: $url")
@@ -78,6 +83,9 @@ class DomainRuleQaTest {
                 assertEquals(url, "E_PERMISSION", e.code)
             }
         }
-        assertFalse(requested.any { it.contains("example.org") || it.contains("127.0.0.1") || it.contains(":8443") })
+        assertFalse(requested.any { it.contains("example.org") || it.contains("127.0.0.1") })
+        assertTrue(requested.contains("https://u:p@example.cn/"))
+        assertTrue(requested.contains("https://example.cn:8443/"))
+        assertTrue(requested.contains("http://example.cn:6688/"))
     }
 }

@@ -48,7 +48,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qa-sign"
           printf '%s' "$QA_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/qa-sign/iduanju-qa.jks"
           test -s "$RUNNER_TEMP/qa-sign/iduanju-qa.jks"
-      - name: Run QA regression tests (DomainRule and home grid)
+      - name: Run QA regression tests (public-network policy and home grid)
         working-directory: android
         shell: bash
         env:
@@ -60,12 +60,17 @@ jobs:
           # PluginHostTest requires private local-plugins fixtures absent from a clean checkout.
           ./gradlew :core:test \
             --tests app.iduanju.core.plugin.DomainRuleQaTest \
+            --tests app.iduanju.core.plugin.PluginPublicNetworkTest \
+            --tests app.iduanju.core.plugin.PluginPublicMediaTest \
+            --tests app.iduanju.core.plugin.PluginNovelTest \
             --tests app.iduanju.core.plugin.PluginHostTest.domainPolicy \
             --tests app.iduanju.core.plugin.PluginHostTest.credentialURLsAndHeaderInjectionAreRejected \
             --tests app.iduanju.core.plugin.PluginHostTest.httpRedirectGuardAndSecrets \
+            --tests app.iduanju.core.plugin.PluginHostTest.detailBlocksAndIsHomeCategoryParsedWithDomainGuard \
+            --tests app.iduanju.core.plugin.PluginHostTest.dynamicDomainPermissionHookUpdatesPolicyWithoutPassivePrompt \
             --stacktrace
           # Includes all checked-in home tests, including the blogger-grid regression class.
-          ./gradlew :app:testReleaseUnitTest --tests 'app.iduanju.ui.home.*Test' -Pidj.python=true -PidjIsolatedQa=true -Pidj.abis=arm64-v8a,armeabi-v7a --stacktrace
+          ./gradlew :app:testReleaseUnitTest --tests 'app.iduanju.ui.home.*Test' --tests app.iduanju.novel.PluginMediaNetworkQaTest -Pidj.python=true -PidjIsolatedQa=true -Pidj.abis=arm64-v8a,armeabi-v7a --stacktrace
       - name: Build isolated release QA APK
         working-directory: android
         shell: bash
@@ -124,6 +129,17 @@ jobs:
           print(f'Verified {apk.name}: QA5 certificate, v1.0.26 (126), ARM64 + ARMv7, Python; SHA-256 {digest}')
           PY
           done
+      - name: Upload QA regression test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa7-regression-reports
+          path: |
+            android/core/build/test-results/test/
+            android/core/build/reports/tests/test/
+            android/app/build/test-results/testReleaseUnitTest/
+            android/app/build/reports/tests/testReleaseUnitTest/
+          if-no-files-found: warn
       - name: Remove signing material
         if: always()
         shell: bash

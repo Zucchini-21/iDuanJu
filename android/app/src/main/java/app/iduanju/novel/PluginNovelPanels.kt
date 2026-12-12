@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.iduanju.core.plugin.PluginNovelBridge
@@ -266,8 +266,13 @@ internal class PluginNovelAudioState(private val appContext: Context) {
                 if (gen != loadGen) return@onSuccess
                 tones = audio.tones.map { it.id to it.name }
                 duration = audio.durationMs.coerceAtLeast(0L)
-                val factory = DefaultHttpDataSource.Factory()
-                    .setAllowCrossProtocolRedirects(false)
+                // This is the idj1 audioPlay entry, not NovelPlayback's Legado media queue.
+                // No prompts on the player thread: audio() already grants the initial host;
+                // every HLS subrequest and redirect must have an explicit current media grant.
+                val client = pluginAudioHttpClient(audio.url) { host ->
+                    app.iduanju.IdjApp.instance.plugins.mediaPolicy(pluginId)?.allows(host) == true
+                }
+                val factory = OkHttpDataSource.Factory(client)
                     .setDefaultRequestProperties(audio.headers)
                 val source = DefaultMediaSourceFactory(appContext)
                     .setDataSourceFactory(factory)

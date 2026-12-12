@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Coalesces concurrent requests for the same `(pluginId, host)`.
  * - Serializes prompts so granting `*.root` unlocks queued sibling subdomains immediately without re-prompting.
  * - Caches denials for 60s to prevent popup storms.
- * - Never prompts for IP literals or loopback/private LAN hosts.
+ * - Never prompts for loopback/private LAN hosts; public IPs can only receive exact grants.
  */
 object DomainAuthHost {
     enum class Decision {
@@ -92,7 +92,7 @@ object DomainAuthHost {
         if (Looper.myLooper() == Looper.getMainLooper()) return false
         val exact = DomainRule.parse(rawHost)?.takeIf { !it.wildcard } ?: return false
         val host = exact.suffix
-        if (NetGuard.isIPLiteral(host) || NetGuard.resolvesToBlocked(host)) return false
+        if (NetGuard.resolvesToBlocked(host)) return false
         if (isAlreadyAllowed()) return true
 
         val key = "$pluginId#$host"
@@ -125,7 +125,7 @@ object DomainAuthHost {
                 val untilNow = deniedUntil[key]
                 if (untilNow != null && untilNow > System.currentTimeMillis()) return@synchronized false
 
-                val wild = DomainRule.suggestedWildcard(host)
+                val wild = if (NetGuard.isIPLiteral(host)) null else DomainRule.suggestedWildcard(host)
                 val latch = CountDownLatch(1)
                 val completed = AtomicBoolean(false)
                 var chosenDecision = Decision.DENY
