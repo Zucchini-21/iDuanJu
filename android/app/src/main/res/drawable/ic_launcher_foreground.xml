@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 玻璃风播放图标：半透明玻璃圆角方块 + 高光 + 白色播放三角 -->
+<!-- 玻璃风电视屏播放图标（10 号）：玻璃屏幕 + 播放三角 + 支架 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 玻璃底 -->
     <path android:fillColor="#33FFFFFF"
-        android:pathData="M30,22 L78,22 Q86,22 86,30 L86,78 Q86,86 78,86 L30,86 Q22,86 22,78 L22,30 Q22,22 30,22 Z"/>
-    <!-- 玻璃描边 -->
+        android:pathData="M24,26 L84,26 Q90,26 90,32 L90,68 Q90,74 84,74 L24,74 Q18,74 18,68 L18,32 Q18,26 24,26 Z"/>
     <path android:strokeColor="#99FFFFFF" android:strokeWidth="1.6" android:fillColor="#00000000"
-        android:pathData="M30,22 L78,22 Q86,22 86,30 L86,78 Q86,86 78,86 L30,86 Q22,86 22,78 L22,30 Q22,22 30,22 Z"/>
-    <!-- 顶部高光 -->
+        android:pathData="M24,26 L84,26 Q90,26 90,32 L90,68 Q90,74 84,74 L24,74 Q18,74 18,68 L18,32 Q18,26 24,26 Z"/>
     <path android:fillColor="#40FFFFFF"
-        android:pathData="M30,22 L78,22 Q86,22 86,30 L86,44 Q54,34 22,44 L22,30 Q22,22 30,22 Z"/>
-    <!-- 播放三角 -->
+        android:pathData="M24,26 L84,26 Q90,26 90,32 L90,40 Q54,32 18,40 L18,32 Q18,26 24,26 Z"/>
     <path android:fillColor="#FFFFFF"
-        android:pathData="M45,38 L45,70 Q45,73 48,71.5 L72,56 Q74.5,54 72,52 L48,36.5 Q45,35 45,38 Z"/>
+        android:pathData="M47,39 L47,61 Q47,63.5 49.5,62.2 L68,51.8 Q70.5,50 68,48.2 L49.5,37.8 Q47,36.5 47,39 Z"/>
+    <path android:fillColor="#B3FFFFFF"
+        android:pathData="M48,79 L60,79 Q62,79 62,81 L62,83 Q62,85 60,85 L48,85 Q46,85 46,83 L46,81 Q46,79 48,79 Z"/>
+    <path android:fillColor="#8CFFFFFF"
+        android:pathData="M38,88 L70,88 Q72,88 72,90 Q72,92 70,92 L38,92 Q36,92 36,90 Q36,88 38,88 Z"/>
 </vector>
