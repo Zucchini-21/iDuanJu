@@ -328,11 +328,6 @@ class PluginAccountManager(ctx: Context) {
                 }
             }
 
-            var syncedPlaylists = 0
-            if (ia.plugins.hasCapability(pluginId, "accountPlaylists")) {
-                syncedPlaylists = runCatching { ia.musicStore.syncCloudPlaylists() }.getOrDefault(0)
-            }
-
             var syncedNovel = 0
             if (ia.plugins.hasCapability(pluginId, "accountBookshelf")) {
                 syncedNovel = syncNovelShelf(pluginId, force = force)
@@ -340,11 +335,10 @@ class PluginAccountManager(ctx: Context) {
             val novelNote = if (syncedNovel > 0) null else lastSyncNote[pluginId]
 
             withContext(Dispatchers.Main) {
-                if (syncedHist > 0 || syncedFav > 0 || syncedPlaylists > 0 || syncedNovel > 0) {
+                if (syncedHist > 0 || syncedFav > 0 || syncedNovel > 0) {
                     val parts = ArrayList<String>()
                     if (syncedHist > 0) parts += "历史 $syncedHist 条"
                     if (syncedFav > 0) parts += "收藏 $syncedFav 条"
-                    if (syncedPlaylists > 0) parts += "歌单 $syncedPlaylists 个"
                     if (syncedNovel > 0) parts += "小说进度 $syncedNovel 本"
                     lastSyncNote[pluginId] = "已同步 " + parts.joinToString(" · ")
                 } else if (!novelNote.isNullOrEmpty()) {
@@ -668,9 +662,6 @@ class PluginAccountManager(ctx: Context) {
             synchronized(lastPullAt) { lastPullAt.remove(pluginId); lastPullAt.remove("novel:$pluginId") }
             novelPrefs.edit().remove("cloudShelf.$pluginId").apply()
             saveProfiles()
-        }
-        if (ia.plugins.manifest(pluginId)?.typeRaw == "music") {
-            runCatching { ia.musicStore.syncCloudPlaylists() }
         }
     }
 

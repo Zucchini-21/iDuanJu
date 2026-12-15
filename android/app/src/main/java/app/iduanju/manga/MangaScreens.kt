@@ -459,10 +459,6 @@ object MangaReaderState { var detail: MangaDetail? = null }
 @Composable
 fun MangaReaderScreen(id: String, startIndex: Int, startPage: Int, onBack: () -> Unit) {
     val store = IdjApp.instance.manga
-    DisposableEffect(Unit) {
-        IdjApp.instance.musicPlayer.enterImmersive("mangaReader")
-        onDispose { IdjApp.instance.musicPlayer.leaveImmersive("mangaReader") }
-    }
     val d = MangaReaderState.detail?.takeIf { it.item.id == id } ?: run { onBack(); return }
     val p = remember(d.item.source) { store.provider(d.item.source) }
     val ctx = LocalContext.current
@@ -592,7 +588,6 @@ fun MangaReaderScreen(id: String, startIndex: Int, startPage: Int, onBack: () ->
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    app.iduanju.music.ReaderMusicMiniBar(Modifier.fillMaxWidth())
                     Row(
                         Modifier.fillMaxWidth()
                             .glassSurface(RoundedCornerShape(50), backdrop = glass, dark = true, shadowRadius = 12.dp).padding(horizontal = 12.dp, vertical = 2.dp),

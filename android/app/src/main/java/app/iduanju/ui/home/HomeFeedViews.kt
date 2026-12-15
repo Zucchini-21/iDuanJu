@@ -142,10 +142,6 @@ internal fun FeedPage(source: HomeSource, onOpen: (String) -> Unit) {
     val subTabs: @Composable (Modifier) -> Unit = { m ->
         ContinuityCapsuleTabs(subs, tab, { it.subLabel }, { HomeSubSel.map[source.label] = subs.indexOf(it) }, m)
     }
-    if (tab == HomeTab.ActorRank) {
-        app.iduanju.ui.profile.ActorRankList(rootBottomInset() + 16.dp, list) { subTabs(Modifier.padding(bottom = 6.dp)) }
-        return
-    }
     val metrics = LocalLayoutMetrics.current
     val library = IdjApp.instance.library
     val watching by remember { derivedStateOf { library.continueWatching.take(10) } }
@@ -168,7 +164,7 @@ internal fun FeedPage(source: HomeSource, onOpen: (String) -> Unit) {
     }
 }
 
-/** Native editorial home layout for plugins: SegmentedTabs + PosterHero + ContinueRow + BoardShelf + optional 剧星榜. */
+/** Native editorial home layout for plugins: SegmentedTabs + PosterHero + ContinueRow + BoardShelf. */
 @Composable
 internal fun PluginEditorialPage(p: PluginStore.Installed, isPrimary: Boolean, onOpen: (String) -> Unit) {
     val feed: HomeFeedState = viewModel()
@@ -230,14 +226,7 @@ internal fun PluginEditorialPage(p: PluginStore.Installed, isPrimary: Boolean, o
         }
     }
 
-    if (active is PluginSubTab.ActorRank) {
-        app.iduanju.ui.profile.ActorRankList(rootBottomInset() + 16.dp, list, preferredPluginId = p.id) {
-            if (tabs.size > 1) subTabs(Modifier.padding(bottom = 6.dp))
-        }
-        return
-    }
-
-    val boards = (active as PluginSubTab.Group).boards
+    val boards = active.boards
     // Only the Vlog bloggers category uses a paged home grid. Do not change 栏目,
     // other categories/plugins, or a future mixed group containing extra boards.
     val bloggerBoard = boards.singleOrNull()?.takeIf {

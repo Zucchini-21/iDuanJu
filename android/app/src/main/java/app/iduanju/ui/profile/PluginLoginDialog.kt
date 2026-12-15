@@ -55,22 +55,6 @@ fun PluginLoginDialog(
     val accounts = ia.pluginAccounts
     val scope = rememberCoroutineScope()
     val pluginName = remember(pluginId) { ia.plugins.manifest(pluginId)?.name ?: "插件" }
-    val musicKind = remember(pluginId) {
-        val m = ia.plugins.manifest(pluginId)
-        if (m?.type == app.iduanju.core.plugin.PluginType.music) app.iduanju.music.MusicSourceKind.fromPluginId(pluginId) else null
-    }
-    if (musicKind != null) {
-        app.iduanju.music.MusicSourceLoginDialog(
-            pluginId = pluginId,
-            kind = musicKind,
-            onDismiss = onDismiss,
-            onSuccess = { msg ->
-                onLoggedIn(msg)
-                onDismiss()
-            },
-        )
-        return
-    }
     val supportsQr = remember(pluginId) { accounts.supportsQrLogin(pluginId) }
     val webUrl = remember(pluginId) { accounts.loginUrl(pluginId) }
 
@@ -151,7 +135,7 @@ fun PluginLoginDialog(
             return@LaunchedEffect
         }
         qrBitmap = session.qrImageBase64?.let { decodeBase64Bitmap(it) }
-            ?: session.qrUrl?.let { app.iduanju.music.LocalQrCode.encodeBitmap(it, 384) }
+            ?: session.qrUrl?.let { app.iduanju.ui.components.LocalQrCode.encodeBitmap(it, 384) }
         loading = false
         statusText = "请扫码并在手机上确认登录"
         val deadline = System.currentTimeMillis() + session.expiresIn * 1000L

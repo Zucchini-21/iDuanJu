@@ -77,7 +77,7 @@ private val ObsidianCardBorder = Color.White.copy(alpha = 0.09f)
 
 /**
  * 「我的 / 设置工作台」（对齐 PC 端 PluginsScreen 三段式工作台）：
- * 顶部分段胶囊：片库与账号 | 插件与订阅 | 设置与同步，一屏直达、层次清爽。
+ * 顶部分段胶囊：片库与账号 | 插件与订阅 | 设置与备份，一屏直达、层次清爽。
  */
 @Composable
 fun TvMineScreen() {
@@ -86,7 +86,7 @@ fun TvMineScreen() {
     val scope = rememberCoroutineScope()
     val backup = rememberMineBackupActions()
     val idj = IdjApp.instance
-    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0: 片库与账号, 1: 插件与订阅, 2: 设置与同步
+    var subTab by rememberSaveable { mutableIntStateOf(0) } // 0: 片库与账号, 1: 插件与订阅, 2: 设置与备份
 
     TvPage(routeKey = TvRoutes.MINE, initialFocus = { "mine:subtab:$subTab" }) { memory ->
         val continueScroll = app.iduanju.ui.tv.focus.TvMemory.stateOf(memory, "shelf-scroll:continue") { androidx.compose.foundation.ScrollState(0) }
@@ -111,7 +111,7 @@ fun TvMineScreen() {
                     onPlay = { navigate(app.iduanju.ui.Routes.resume(it)) },
                 )
                 1 -> PluginsSummaryTab(actions = actions)
-                else -> SettingsSyncTab(actions = actions, backup = backup)
+                else -> SettingsBackupTab(actions = actions, backup = backup)
             }
         }
     }
@@ -142,7 +142,7 @@ private fun MineWorkbenchHeader(subTab: Int, pluginCount: Int, onSelect: (Int) -
         TvChipRow(Modifier.weight(1f)) {
             TvTopTab("mine:subtab:0", "片库与账号", isSelected = subTab == 0, onClick = { onSelect(0) }, zone = "mine:tabs")
             TvTopTab("mine:subtab:1", "插件与订阅 ($pluginCount)", isSelected = subTab == 1, onClick = { onSelect(1) }, zone = "mine:tabs")
-            TvTopTab("mine:subtab:2", "设置与同步", isSelected = subTab == 2, onClick = { onSelect(2) }, zone = "mine:tabs")
+            TvTopTab("mine:subtab:2", "设置与备份", isSelected = subTab == 2, onClick = { onSelect(2) }, zone = "mine:tabs")
         }
 
         // 右侧精致概览统计条
@@ -183,7 +183,7 @@ private fun LibraryOverviewTab(
     Spacer(Modifier.height(TvDimens.spaceLg))
     TvGroupHeader("资料库管理")
     TvListGroup(Modifier.fillMaxWidth()) {
-        TvListRow("mine:row:history", "观看历史", actions.onHistory, icon = TvIcon.History, subtitle = "续看进度支持通过 WebDAV 多端双向同步", trailing = { CountTrailing(lib.history.size) })
+        TvListRow("mine:row:history", "观看历史", actions.onHistory, icon = TvIcon.History, subtitle = "续看进度与观看记录", trailing = { CountTrailing(lib.history.size) })
         TvListRow("mine:row:favorites", "我的收藏", actions.onFavorites, icon = TvIcon.HeartOutline, subtitle = "集中管理收藏剧集，一键播放或移出", trailing = { CountTrailing(lib.favorites.size) })
     }
 }
@@ -253,9 +253,9 @@ private fun PluginsSummaryTab(actions: MineActions) {
     }
 }
 
-/** Tab 2：设置与同步（对齐 PC 端「设置与同步」双栏卡片工作台） */
+/** Tab 2：设置与备份（双栏卡片工作台） */
 @Composable
-private fun SettingsSyncTab(actions: MineActions, backup: MineBackupActions) {
+private fun SettingsBackupTab(actions: MineActions, backup: MineBackupActions) {
     val ctx = LocalContext.current
     val host = LocalTvOverlayHost.current
     val toast = LocalTvToast.current
@@ -272,7 +272,7 @@ private fun SettingsSyncTab(actions: MineActions, backup: MineBackupActions) {
                     DanmakuSettingsCard(danmakuOn, ctx, host, toast)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(TvDimens.spaceXl)) {
-                    SyncBackupCard(actions, backup)
+                    BackupCard(actions, backup)
                     UpdateInterfaceCard(actions)
                 }
             }
@@ -280,7 +280,7 @@ private fun SettingsSyncTab(actions: MineActions, backup: MineBackupActions) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvDimens.spaceXl)) {
                 PlaybackSettingsCard(speed, autoNext, ctx, host, toast)
                 DanmakuSettingsCard(danmakuOn, ctx, host, toast)
-                SyncBackupCard(actions, backup)
+                BackupCard(actions, backup)
                 UpdateInterfaceCard(actions)
             }
         }
@@ -446,11 +446,10 @@ private fun DanmakuSettingsCard(
 }
 
 @Composable
-private fun SyncBackupCard(actions: MineActions, backup: MineBackupActions) {
+private fun BackupCard(actions: MineActions, backup: MineBackupActions) {
     Column {
-        TvGroupHeader("多端同步与数据迁移")
+        TvGroupHeader("数据备份与迁移")
         TvListGroup(Modifier.fillMaxWidth()) {
-            TvListRow("mine:row:webdav", "WebDAV 多端同步", actions.onWebdav, icon = TvIcon.CloudUpload, subtitle = "iOS / Android / PC 双向合并进度、收藏与已装插件", trailing = { TextTrailing(IdjApp.instance.webdav.statusBadge ?: "未配置") })
             TvListRow("mine:row:export", "导出完整备份（.idjbackup）", backup.export, icon = TvIcon.File, subtitle = "打包观看进度、收藏与删除记录")
             TvListRow("mine:row:restore", "从备份文件恢复", backup.restore, icon = TvIcon.Restore, subtitle = "智能合并导入，不覆盖本机更新的观看进度")
         }
@@ -535,7 +534,6 @@ private class MineActions(
     val onToggleAutoUpdate: () -> Unit,
     val onUpdateMirror: () -> Unit,
     val onSwitchMobile: () -> Unit,
-    val onWebdav: () -> Unit,
 )
 
 @Composable
@@ -571,7 +569,6 @@ private fun mineActions(navigate: (String) -> Unit, scope: kotlinx.coroutines.Co
         onToggleAutoUpdate = onToggleAutoUpdate,
         onUpdateMirror = onUpdateMirror,
         onSwitchMobile = { app.iduanju.ui.tv.TvModePrefs.switchToMobileUi(ctx) },
-        onWebdav = { navigate(TvRoutes.SYNC) },
     )
 }
 

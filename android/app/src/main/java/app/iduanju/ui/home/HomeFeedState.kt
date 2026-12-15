@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** 一个首页子榜 Tab：它背后的榜单列表（手机端 SegmentedTabs / 电视端子榜 Chip 共用）。 */
-data class HomeFeedTab(val id: String, val label: String, val boards: List<BoardSpec>, val isActorRank: Boolean, val pluginId: String?)
+data class HomeFeedTab(val id: String, val label: String, val boards: List<BoardSpec>)
 
 /**
  * 首页数据层（开发说明 §2 第 4 条允许的唯一重构）：页面列表、子榜 Tab 与插件首页引导，
@@ -28,8 +28,8 @@ class HomeFeedState : ViewModel() {
 
     private fun sourceTabs(source: HomeSource): List<HomeFeedTab> {
         val subs = source.subs()
-        if (subs.isEmpty()) return listOf(HomeFeedTab(source.label, source.label, emptyList(), isActorRank = false, pluginId = null))
-        return subs.map { sub -> HomeFeedTab(sub.subLabel, sub.subLabel, boardsOf(sub), sub == HomeTab.ActorRank, null) }
+        if (subs.isEmpty()) return listOf(HomeFeedTab(source.label, source.label, emptyList()))
+        return subs.map { sub -> HomeFeedTab(sub.subLabel, sub.subLabel, boardsOf(sub)) }
     }
 
     private fun boardsOf(tab: HomeTab): List<BoardSpec> =
@@ -38,10 +38,7 @@ class HomeFeedState : ViewModel() {
     private fun pluginTabs(p: PluginStore.Installed): List<HomeFeedTab> {
         val cats = PluginEditorialCache.categories[p.id].orEmpty()
         return buildPluginSubTabs(p, cats).map { tab ->
-            when (tab) {
-                is PluginSubTab.Group -> HomeFeedTab(tab.id, tab.label, tab.boards, isActorRank = false, pluginId = p.id)
-                is PluginSubTab.ActorRank -> HomeFeedTab(tab.id, tab.label, emptyList(), isActorRank = true, pluginId = p.id)
-            }
+            HomeFeedTab(tab.id, tab.label, tab.boards)
         }
     }
 
@@ -85,7 +82,7 @@ class HomeFeedState : ViewModel() {
             video.categories to first
         }
         PluginEditorialCache.categories[p.id] = cats
-        val first = (buildPluginSubTabs(p, cats).firstOrNull() as? PluginSubTab.Group)?.boards?.firstOrNull()
+        val first = buildPluginSubTabs(p, cats).firstOrNull()?.boards?.firstOrNull()
         if (first != null && homePage.items.isNotEmpty()) BoardCache.seed(first.id, homePage.items)
     }
 

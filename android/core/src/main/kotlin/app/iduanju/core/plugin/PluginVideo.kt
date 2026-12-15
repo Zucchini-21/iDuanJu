@@ -156,38 +156,6 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         return PluginOut.objs(arr, limit).mapNotNull(::series).distinctBy { it.seriesId }
     }
 
-    /** Optional people / actor ranking (`peopleRank({ offset, sessionId, limit, startRank })`). */
-    fun peopleRank(offset: Int = 0, sessionId: String = "", limit: Int = 20, startRank: Int = 0): HGActorRankPage {
-        val o = inst.call(
-            "peopleRank",
-            JSONObject().put("offset", offset).put("sessionId", sessionId).put("limit", limit).put("startRank", startRank),
-            20.0
-        ) as? JSONObject ?: JSONObject()
-        val actors = PluginOut.objs(o.opt("items"), 100).mapIndexedNotNull { idx, raw ->
-            val id = PluginOut.s(raw.opt("id"), 80)
-            val name = PluginOut.s(raw.opt("name"), 80)
-            if (id.isEmpty() || name.isEmpty() || ContentFilter.isBlocked(listOf(name))) return@mapIndexedNotNull null
-            val avatar = cover(PluginOut.url(raw.opt("avatar")), PluginOut.headers(raw.opt("avatarHeaders")))
-            val rank = raw.optInt("rank", startRank + idx + 1)
-            val score = PluginOut.s(raw.opt("score") ?: raw.opt("heat"), 80)
-            val intro = PluginOut.s(raw.opt("intro"), 500)
-            val subTitles = PluginOut.strings(raw.opt("subTitles"), 10)
-            HGRankedActor(
-                id = id, name = name, avatar = avatar, rank = rank, score = score, intro = intro,
-                works = subTitles, change = raw.optInt("change", 3), changeNum = raw.optInt("changeNum", 0),
-            )
-        }
-        val nextOff = o.optInt("nextOffset", offset + actors.size)
-        val sess = PluginOut.s(o.opt("sessionId"), 500).ifEmpty { sessionId }
-        return HGActorRankPage(
-            actors = actors,
-            date = PluginOut.s(o.opt("rankDate"), 40),
-            hasMore = o.optBoolean("hasMore") && actors.isNotEmpty(),
-            nextOffset = nextOff,
-            sessionId = sess,
-        )
-    }
-
     /** Optional person / actor detail + filmography (`person({ id })`). */
     fun person(id: String): Pair<HGActorProfile, HGActorWorks> {
         val o = inst.call("person", JSONObject().put("id", id), 20.0) as? JSONObject ?: JSONObject()

@@ -35,7 +35,7 @@ import java.util.zip.ZipInputStream
  * Redirects every filesystem directory (`filesDir`, `cacheDir`, `externalFilesDir`, `externalCacheDir`, `getDir`,
  * `codeCacheDir`, `obbDir`) into a single cage (`files/tvbox/jar-sandbox/`) so wild JARs can never litter
  * `Android/data/<pkg>/` or app root directories, and isolates `SharedPreferences` with a `tvbox_jar_` prefix
- * so JARs cannot read or mutate the host app's `idj` settings, cookies, or WebDAV credentials.
+ * so JARs cannot read or mutate the host app's `idj` settings or cookies.
  */
 class SandboxedJarContext(
     base: Context,

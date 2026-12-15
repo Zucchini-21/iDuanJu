@@ -53,7 +53,6 @@ class PluginHostTest {
             ?.listFiles { f -> f.name.endsWith(".idjplugin") }.orEmpty()
         assertTrue("expected packed plugins in local-plugins/", localFiles.isNotEmpty())
         var foundHongguo = false
-        val foundMusic = HashSet<String>()
         val foundPureComics = HashSet<String>()
         val foundNovels = HashSet<String>()
         localFiles.forEach { f ->
@@ -69,15 +68,11 @@ class PluginHostTest {
                 assertTrue(pb.manifest.cookieShare.isNotEmpty())
                 val requiredCaps = setOf(
                     "home", "category", "search", "suggestions", "detail", "play", "danmaku",
-                    "filterPanel", "peopleRank", "person",
+                    "filterPanel", "person",
                     "authQrStart", "authQrPoll", "accountProfile", "accountLogout",
                     "accountHistory", "accountReportProgress", "accountFavorites", "accountSetFavorite",
                 )
                 assertTrue("missing caps: ${requiredCaps - pb.manifest.capabilities}", pb.manifest.capabilities.containsAll(requiredCaps))
-            } else if (pb.manifest.type == PluginType.music) {
-                foundMusic += pb.manifest.id
-                assertFalse(pb.manifest.adult)
-                assertTrue(pb.manifest.capabilities.containsAll(setOf("play", "search", "charts", "lyrics")))
             } else if (pb.manifest.type == PluginType.novel) {
                 foundNovels += pb.manifest.id
                 assertFalse(pb.manifest.adult)
@@ -93,10 +88,6 @@ class PluginHostTest {
             }
         }
         assertTrue("local-plugins/hongguo.idjplugin must be present", foundHongguo)
-        assertEquals(
-            setOf("com.iduanju.music.netease", "com.iduanju.music.qq", "com.iduanju.music.kugou", "com.iduanju.music.qishui", "com.iduanju.music.catalog"),
-            foundMusic,
-        )
         assertEquals(setOf("com.iduanju.comic.baozimh", "com.iduanju.comic.mangadex"), foundPureComics)
         // local-plugins/ 是 .gitignore 的本地目录：有小说插件就按 §6.6 校验，没有也不算失败。
         if (foundNovels.isNotEmpty()) {

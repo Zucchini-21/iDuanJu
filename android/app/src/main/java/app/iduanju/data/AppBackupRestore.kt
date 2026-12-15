@@ -16,22 +16,9 @@ import app.iduanju.core.novel.NovelHit
 import app.iduanju.core.plugin.DomainRule
 import app.iduanju.core.plugin.PluginBundle
 import app.iduanju.core.plugin.PluginSubscription
-import app.iduanju.core.tg.TGChannel
 import app.iduanju.core.tvbox.LenientJson
 import app.iduanju.core.tvbox.TVBoxState
 import app.iduanju.manga.MangaStore
-import app.iduanju.music.LXDeclaredPlatform
-import app.iduanju.music.LXMusicSourceConfig
-import app.iduanju.music.MusicEntitlement
-import app.iduanju.music.MusicFreePluginConfig
-import app.iduanju.music.MusicFreeSubscription
-import app.iduanju.music.MusicNASConfig
-import app.iduanju.music.MusicPlaylist
-import app.iduanju.music.MusicSourceKind
-import app.iduanju.music.MusicSourcePref
-import app.iduanju.music.MusicStore
-import app.iduanju.music.MusicSyncMeta
-import app.iduanju.music.MusicTrack
 import app.iduanju.novel.NovelProgressStore
 import app.iduanju.novel.NovelSyncBus
 import app.iduanju.plugin.PluginStore
@@ -43,7 +30,6 @@ import app.iduanju.ui.home.PluginEditorialCache
 import app.iduanju.ui.home.applyRestore
 import app.iduanju.ui.home.homeRefreshGate
 import app.iduanju.ui.home.toFingerprint
-import app.iduanju.ui.profile.invalidateActorRanking
 import app.iduanju.ui.search.clearSearchHotCache
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -56,11 +42,10 @@ import java.io.File
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 import app.iduanju.data.AppBackup.BackupException
-import app.iduanju.data.AppBackup.RemoteCarryover
 import app.iduanju.data.AppBackup.RestoreSummary
 
 
-/** 恢复已解析的归档；WebDAV 同步传入写回了合并结果的 R'。 */
+/** 恢复已解析的归档。 */
 internal suspend fun AppBackup.restoreImpl(ctx: Context, parsed: JSONObject): RestoreSummary {
     val app = IdjApp.instance
     // 恢复前的首页结构：收尾时比对，只有真的变了才重建首页缓存。主线程只读状态，文件摘要走 IO。
@@ -68,7 +53,6 @@ internal suspend fun AppBackup.restoreImpl(ctx: Context, parsed: JSONObject): Re
     withContext(Dispatchers.Main.immediate) { app.library.flush() }
     app.tvbox.flushForBackup()
 
-    val pulled = ArrayList<WatchProgress>()
     val root = withContext(Dispatchers.IO) {
         val obj = parsed
 
@@ -258,13 +242,9 @@ internal suspend fun AppBackup.restoreImpl(ctx: Context, parsed: JSONObject): Re
         app.cms.reloadFromPrefs()
         app.library.reloadFromPrefs()
         app.manga.reloadFromPrefs()
-        app.tg.reloadFromPrefs()
         app.settings.reloadFromPrefs()
-        app.musicStore.reloadFromPrefs()
-        app.lxMusicStore.reloadFromDisk()
-        app.musicFreeStore.reloadFromDisk()
         app.contentFilter.reloadFromPrefs()
-        root.optJSONObject("portable")?.let { pulled.addAll(mergePortable(ctx, app, it)) }
+        root.optJSONObject("portable")?.let { mergePortable(ctx, app, it) }
         NovelSyncBus.notifySynced()
     }
     // 首页结构没变就什么都不清：否则榜单被清空、而首页的加载副作用不会重跑，会一直卡在加载态。
@@ -287,7 +267,6 @@ internal suspend fun AppBackup.restoreImpl(ctx: Context, parsed: JSONObject): Re
             history = app.library.history.size,
             bookSources = bookSourcesCount,
             books = booksCount,
-            pulled = pulled.toList(),
         )
     }
 }
@@ -303,13 +282,12 @@ private suspend fun AppBackup.applyHomeRestore(app: IdjApp) {
     }
 }
 
-/** 一起清掉依赖首页结构的派生缓存（榜单、插件首页分类、搜索热词、剧星榜），最后推进修订号让首页重载。 */
+/** 一起清掉依赖首页结构的派生缓存（榜单、插件首页分类、搜索热词），最后推进修订号让首页重载。 */
 private fun AppBackup.resetHomeCaches() {
     BoardCache.clearAll()
     PluginEditorialCache.categories.clear()
     PluginEditorialCache.selectedTab.clear()
     clearSearchHotCache()
-    invalidateActorRanking()
     HomeCacheRevision.bump()
 }
 
@@ -368,8 +346,8 @@ private fun AppBackup.upsertPluginIndex(
     sp.edit().putString(PluginStore.KEY, JSONArray(list.map { it.toJSON() }).toString()).commit()
 }
 
-/** 合并便携数据；返回这次从云端真正拉下来的进度（合并后仍在资料库里的远端更新记录）。 */
-private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObject): List<WatchProgress> {
+/** 合并便携数据。 */
+private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObject) {
     // Watch progress + LWW deletion tombstones
     val progList = ArrayList<WatchProgress>()
     portable.optJSONArray("progress")?.let { arr ->
@@ -411,15 +389,12 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
         for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { searchList += it }
     }
     val searchMeta = SearchHistoryMeta.fromJSON(portable.optJSONObject("searchHistoryMeta"))
-    val localBefore = app.library.history.associate { it.seriesId to it.updatedAt }
-    val pulledIds = progList.filter { r -> r.updatedAt > (localBefore[r.seriesId] ?: Long.MIN_VALUE) }.map { it.seriesId }.toHashSet()
     if (progList.isNotEmpty() || progMeta.clearedAt > 0L || progMeta.deleted.isNotEmpty() ||
         favList.isNotEmpty() || favMeta.clearedAt > 0L || favMeta.deleted.isNotEmpty() ||
         searchList.isNotEmpty() || searchMeta.clearedAt > 0L || searchMeta.deleted.isNotEmpty()
     ) {
         app.library.mergePortable(progList, favList, searchList, searchMeta, progMeta, favMeta)
     }
-    val pulled = app.library.history.filter { it.seriesId in pulledIds }
 
     // MacCMS sites
     portable.optJSONArray("cmsSites")?.let { arr ->
@@ -446,13 +421,10 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
         }
     }
 
-    // TG channels
-    portable.optJSONArray("tgChannels")?.let { arr ->
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val u = o.optString("username").ifEmpty { o.optString("id") }
-            if (u.isNotBlank()) app.tg.add(u, o.optBoolean("isAdult", false))
-        }
+    // TG channels（功能已移除：原始 JSON 暂存，导出时原样透传）
+    portable.optJSONArray("tgChannels")?.takeIf { it.length() > 0 }?.let { arr ->
+        ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).edit()
+            .putString(LEGACY_TG_CHANNELS_KEY, arr.toString()).apply()
     }
 
     // Manga favorites (with tombstones) & progress
@@ -527,159 +499,10 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
         }
     }
 
-    // Music (favorites, recents, playlists, NAS, account logins/cookies, LX custom sources)
-    portable.optJSONObject("music")?.let { mObj ->
-        val incFavs = ArrayList<MusicTrack>()
-        mObj.optJSONArray("favorites")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { incFavs += fromPortableTrackJson(it) } }
-        val incRecs = ArrayList<MusicTrack>()
-        mObj.optJSONArray("recents")?.let { arr -> for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { incRecs += fromPortableTrackJson(it) } }
-        val incPls = ArrayList<MusicPlaylist>()
-        mObj.optJSONArray("playlists")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val tracks = ArrayList<MusicTrack>()
-                o.optJSONArray("tracks")?.let { ta -> for (j in 0 until ta.length()) ta.optJSONObject(j)?.let { tracks += fromPortableTrackJson(it) } }
-                incPls += MusicPlaylist(
-                    id = o.optString("id"),
-                    name = o.optString("name"),
-                    subtitle = o.optString("subtitle"),
-                    coverURL = o.optString("coverURL"),
-                    tracks = tracks,
-                    createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis()),
-                )
-            }
-        }
-        val incNas = ArrayList<MusicNASConfig>()
-        mObj.optJSONArray("nasConfigs")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                incNas += MusicNASConfig(
-                    id = o.optString("id"),
-                    kindId = o.optString("kind", MusicSourceKind.NAVIDROME.id).lowercase(),
-                    name = o.optString("name"),
-                    serverURL = o.optString("serverURL"),
-                    username = o.optString("username"),
-                    passwordOrToken = o.optString("password"),
-                    enabled = o.optBoolean("enabled", true),
-                )
-            }
-        }
-        val incMetaBase = mObj.optJSONObject("syncMeta")?.let { runCatching { gson.fromJson(it.toString(), MusicSyncMeta::class.java) }.getOrNull() } ?: MusicSyncMeta()
-        val incSrcUpd = LinkedHashMap(incMetaBase.sourceUpdatedAt)
-        val incSrcOut = LinkedHashMap(incMetaBase.sourceLoggedOutAt)
-        val incSources = ArrayList<MusicSourcePref>()
-        mObj.optJSONArray("sources")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val kId = o.optString("kind", MusicSourceKind.NETEASE.id).lowercase()
-                val cookie = o.optString("customCookie").takeIf { it.isNotBlank() && it != "null" }
-                val nick = o.optString("accountNickname").takeIf { it.isNotBlank() && it != "null" }
-                val avatar = o.optString("accountAvatarURL").takeIf { it.isNotBlank() && it != "null" }
-                o.optLong("updatedAtMs", 0L).takeIf { it > 0L }?.let { if (it > (incSrcUpd[kId] ?: 0L)) incSrcUpd[kId] = it }
-                o.optLong("loggedOutAtMs", 0L).takeIf { it > 0L }?.let { if (it > (incSrcOut[kId] ?: 0L)) incSrcOut[kId] = it }
-                incSources += MusicSourcePref(
-                    id = o.optString("id", kId).ifBlank { kId },
-                    kindId = kId,
-                    enabled = o.optBoolean("enabled", true),
-                    customCookie = cookie,
-                    accountNickname = nick,
-                    accountAvatarURL = avatar,
-                )
-            }
-        }
-        val ms = app.musicStore
-        val merged = MusicStore.mergeState(
-            localFavs = ms.favorites,
-            localRecents = ms.recents,
-            localPlaylists = ms.playlists,
-            localNas = ms.nasConfigs,
-            localSources = ms.sourcePrefs,
-            localMeta = ms.syncMeta,
-            incomingFavs = incFavs,
-            incomingRecents = incRecs,
-            incomingPlaylists = incPls,
-            incomingNas = incNas,
-            incomingSources = incSources,
-            incomingMeta = incMetaBase.copy(sourceUpdatedAt = incSrcUpd, sourceLoggedOutAt = incSrcOut),
-        )
-        ms.applyMergedState(merged)
-
-        val lxList = ArrayList<LXMusicSourceConfig>()
-        mObj.optJSONArray("lxSources")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val script = o.optString("script")
-                if (script.isBlank()) continue
-                val platforms = LinkedHashMap<String, LXDeclaredPlatform>()
-                o.optJSONObject("sources")?.let { sObj ->
-                    sObj.keys().forEach { pk ->
-                        val po = sObj.optJSONObject(pk) ?: return@forEach
-                        val acts = po.optJSONArray("actions")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: listOf("musicUrl")
-                        val quals = po.optJSONArray("qualitys")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: listOf("128k", "320k")
-                        platforms[pk] = LXDeclaredPlatform(po.optString("name", pk), po.optString("type", "music"), acts, quals)
-                    }
-                }
-                lxList += LXMusicSourceConfig(
-                    id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
-                    name = o.optString("name", "洛雪自定义音源"),
-                    description = o.optString("description"),
-                    version = o.optString("version", "1.0.0"),
-                    author = o.optString("author"),
-                    homepage = o.optString("homepage"),
-                    sourceURL = o.optString("sourceURL").takeIf { it.isNotBlank() && it != "null" },
-                    script = script,
-                    enabled = o.optBoolean("enabled", true),
-                    sources = platforms,
-                    addedAt = o.optLong("addedAtMs", System.currentTimeMillis()),
-                )
-            }
-        }
-        val preferLx = if (mObj.has("preferLXSource")) mObj.optBoolean("preferLXSource") else null
-        if (lxList.isNotEmpty() || preferLx != null) {
-            app.lxMusicStore.mergeFromSync(lxList, preferLx)
-        }
-
-        val mfPlugins = ArrayList<MusicFreePluginConfig>()
-        mObj.optJSONArray("musicFreePlugins")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val script = o.optString("script")
-                if (script.isBlank()) continue
-                val caps = o.optJSONArray("capabilities")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: emptyList()
-                val sTypes = o.optJSONArray("supportedSearchType")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } } ?: listOf("music")
-                mfPlugins += MusicFreePluginConfig(
-                    id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
-                    name = o.optString("name", "MusicFree 插件"),
-                    version = o.optString("version", "1.0.0"),
-                    author = o.optString("author"),
-                    srcUrl = o.optString("srcUrl").takeIf { it.isNotBlank() && it != "null" },
-                    sourceURL = o.optString("sourceURL").takeIf { it.isNotBlank() && it != "null" },
-                    script = script,
-                    enabled = o.optBoolean("enabled", true),
-                    capabilities = caps,
-                    supportedSearchType = sTypes.ifEmpty { listOf("music") },
-                    addedAt = o.optLong("addedAtMs", System.currentTimeMillis()),
-                )
-            }
-        }
-        val mfSubs = ArrayList<MusicFreeSubscription>()
-        mObj.optJSONArray("musicFreeSubscriptions")?.let { arr ->
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val url = o.optString("url").trim()
-                if (url.isEmpty()) continue
-                mfSubs += MusicFreeSubscription(
-                    id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
-                    url = url,
-                    name = o.optString("name", "MusicFree 订阅"),
-                    updatedAt = o.optLong("updatedAtMs", System.currentTimeMillis()),
-                    pluginCount = o.optInt("pluginCount", 0),
-                )
-            }
-        }
-        if (mfPlugins.isNotEmpty() || mfSubs.isNotEmpty()) {
-            app.musicFreeStore.mergeFromSync(mfPlugins, mfSubs)
-        }
+    // Music（功能已移除：原始 JSON 暂存，导出时原样透传，旧备份恢复不崩、数据不丢）
+    portable.optJSONObject("music")?.takeIf { it.length() > 0 }?.let { mObj ->
+        ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).edit()
+            .putString(LEGACY_MUSIC_KEY, mObj.toString()).apply()
     }
 
     // Hongguo web account login state + cookies
@@ -695,7 +518,7 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
     // Home ordering, folded sources & feature tab switches
     portable.optJSONObject("homePrefs")?.let { hp ->
         val st = app.settings
-        // 排序、隐藏、文件夹、别名、置顶直接赋值：WebDAV 同步时这里已是三方合并结果，本机改动不会被覆盖
+        // 排序、隐藏、文件夹、别名、置顶直接赋值（备份恢复语义）
         hp.optJSONArray("homeOrder")?.let { arr ->
             val incOrder = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
             st.resetHomeOrder()
@@ -745,10 +568,13 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
             val list = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
             st.setPinnedSearchSourcesBulk(list)
         }
-        if (hp.has("showChannelsTab")) st.updateShowChannelsTab(hp.optBoolean("showChannelsTab", true))
+        // 已移除入口的开关字段保留兼容：只写回原始 prefs，不再有对应设置项
+        if (hp.has("showChannelsTab")) ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).edit()
+            .putBoolean("stv.home.showChannels", hp.optBoolean("showChannelsTab", true)).apply()
         if (hp.has("showMangaTab")) st.updateShowMangaTab(hp.optBoolean("showMangaTab", true))
         if (hp.has("showNovelTab")) st.updateShowNovelTab(hp.optBoolean("showNovelTab", true))
-        if (hp.has("showMusicTab")) st.updateShowMusicTab(hp.optBoolean("showMusicTab", true))
+        if (hp.has("showMusicTab")) ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).edit()
+            .putBoolean("stv.home.showMusic", hp.optBoolean("showMusicTab", true)).apply()
         if (hp.has("showTVBoxTab")) st.updateShowTVBoxTab(hp.optBoolean("showTVBoxTab", false))
         if (hp.has("enableCMS")) st.updateEnableCMS(hp.optBoolean("enableCMS", false))
     }
@@ -771,7 +597,6 @@ private fun AppBackup.mergePortable(ctx: Context, app: IdjApp, portable: JSONObj
         app.settings.adStripEnabled = ad
         HLSAdFilter.enabled = ad
     }
-    return pulled
 }
 
 private fun AppBackup.mergePortableNovels(
@@ -920,8 +745,6 @@ private fun AppBackup.mergeAndroidPrefs(ctx: Context, allPrefs: JSONObject) {
                     // Handled atomically after the key loop so collections and their LWW tombstones always merge together.
                 }
                 name == "idj" && (k == "stv.manga.favorites" || k == "stv.manga.favMeta" || k == "stv.manga.progress" || k == "stv.manga.progressMeta" ||
-                    k == MusicStore.FAVORITES_KEY || k == MusicStore.RECENTS_KEY || k == MusicStore.PLAYLISTS_KEY ||
-                    k == MusicStore.NAS_KEY || k == MusicStore.SOURCES_KEY || k == MusicStore.SYNC_META_KEY ||
                     k == "stv.contentFilter.cjk" || k == "stv.contentFilter.latin" || k == "stv.contentFilter.nonConsent" || k == "stv.contentFilter.updatedAt") -> {
                     // Handled atomically after the key loop.
                 }
@@ -1033,41 +856,6 @@ private fun AppBackup.mergeAndroidPrefs(ctx: Context, allPrefs: JSONObject) {
                         .put("page", p.page).put("pages", p.pages).put("at", p.at)
                 }).toString())
                 ed.putString("stv.manga.progressMeta", mergedMeta.toJSON().toString())
-            }
-            if (incoming.has(MusicStore.FAVORITES_KEY) || incoming.has(MusicStore.RECENTS_KEY) ||
-                incoming.has(MusicStore.PLAYLISTS_KEY) || incoming.has(MusicStore.NAS_KEY) ||
-                incoming.has(MusicStore.SOURCES_KEY) || incoming.has(MusicStore.SYNC_META_KEY)
-            ) {
-                val trackListType = object : TypeToken<List<MusicTrack>>() {}.type
-                val plListType = object : TypeToken<List<MusicPlaylist>>() {}.type
-                val nasListType = object : TypeToken<List<MusicNASConfig>>() {}.type
-                val srcListType = object : TypeToken<List<MusicSourcePref>>() {}.type
-                fun <T> parseLocal(key: String, type: java.lang.reflect.Type): List<T> =
-                    runCatching { sp.getString(key, null)?.let { gson.fromJson<List<T>>(it, type) } }.getOrNull() ?: emptyList()
-                fun <T> parseInc(key: String, type: java.lang.reflect.Type): List<T> =
-                    runCatching { incoming.optJSONObject(key)?.optString("v", null)?.let { gson.fromJson<List<T>>(it, type) } }.getOrNull() ?: emptyList()
-                val localMeta = runCatching { sp.getString(MusicStore.SYNC_META_KEY, null)?.let { gson.fromJson(it, MusicSyncMeta::class.java) } }.getOrNull() ?: MusicSyncMeta()
-                val incMeta = runCatching { incoming.optJSONObject(MusicStore.SYNC_META_KEY)?.optString("v", null)?.let { gson.fromJson(it, MusicSyncMeta::class.java) } }.getOrNull() ?: MusicSyncMeta()
-                val merged = MusicStore.mergeState(
-                    localFavs = parseLocal(MusicStore.FAVORITES_KEY, trackListType),
-                    localRecents = parseLocal(MusicStore.RECENTS_KEY, trackListType),
-                    localPlaylists = parseLocal(MusicStore.PLAYLISTS_KEY, plListType),
-                    localNas = parseLocal(MusicStore.NAS_KEY, nasListType),
-                    localSources = parseLocal(MusicStore.SOURCES_KEY, srcListType),
-                    localMeta = localMeta,
-                    incomingFavs = parseInc(MusicStore.FAVORITES_KEY, trackListType),
-                    incomingRecents = parseInc(MusicStore.RECENTS_KEY, trackListType),
-                    incomingPlaylists = parseInc(MusicStore.PLAYLISTS_KEY, plListType),
-                    incomingNas = parseInc(MusicStore.NAS_KEY, nasListType),
-                    incomingSources = parseInc(MusicStore.SOURCES_KEY, srcListType),
-                    incomingMeta = incMeta,
-                )
-                ed.putString(MusicStore.FAVORITES_KEY, gson.toJson(merged.favorites))
-                ed.putString(MusicStore.RECENTS_KEY, gson.toJson(merged.recents))
-                ed.putString(MusicStore.PLAYLISTS_KEY, gson.toJson(merged.playlists))
-                ed.putString(MusicStore.NAS_KEY, gson.toJson(merged.nas))
-                ed.putString(MusicStore.SOURCES_KEY, gson.toJson(merged.sources))
-                ed.putString(MusicStore.SYNC_META_KEY, gson.toJson(merged.meta))
             }
             if (incoming.has("stv.contentFilter.cjk") || incoming.has("stv.contentFilter.latin") || incoming.has("stv.contentFilter.nonConsent")) {
                 val curTs = sp.getLong("stv.contentFilter.updatedAt", 0L)

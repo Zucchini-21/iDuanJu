@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.iduanju.music.LocalQrCode
+import app.iduanju.ui.components.LocalQrCode
 import app.iduanju.ui.theme.IdjThemeColors
 import app.iduanju.ui.tv.focus.LocalTvFocusScope
 import app.iduanju.ui.tv.focus.LocalTvRegistry

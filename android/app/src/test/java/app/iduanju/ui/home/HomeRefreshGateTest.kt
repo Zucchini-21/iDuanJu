@@ -89,7 +89,7 @@ class HomeRefreshGateTest {
         // 与 AppBackup.resetHomeCaches 一一对应的动作清单：任何一个被无条件执行都是回归。
         val calls = LinkedHashMap<String, Int>()
         val bundle: () -> Unit = {
-            listOf("boards", "editorial", "searchHot", "actorRank", "revision").forEach { calls[it] = (calls[it] ?: 0) + 1 }
+            listOf("boards", "editorial", "searchHot", "revision").forEach { calls[it] = (calls[it] ?: 0) + 1 }
         }
         val gate = HomeRefreshGate()
         gate.begin(fingerprint())
@@ -109,6 +109,6 @@ class HomeRefreshGateTest {
     }
 
     private companion object {
-        val ONCE_EACH = mapOf("boards" to 1, "editorial" to 1, "searchHot" to 1, "actorRank" to 1, "revision" to 1)
+        val ONCE_EACH = mapOf("boards" to 1, "editorial" to 1, "searchHot" to 1, "revision" to 1)
     }
 }

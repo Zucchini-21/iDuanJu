@@ -16,23 +16,9 @@ import app.iduanju.core.novel.NovelHit
 import app.iduanju.core.plugin.DomainRule
 import app.iduanju.core.plugin.PluginBundle
 import app.iduanju.core.plugin.PluginSubscription
-import app.iduanju.core.sync.SyncV2Archive
-import app.iduanju.core.tg.TGChannel
 import app.iduanju.core.tvbox.LenientJson
 import app.iduanju.core.tvbox.TVBoxState
 import app.iduanju.manga.MangaStore
-import app.iduanju.music.LXDeclaredPlatform
-import app.iduanju.music.LXMusicSourceConfig
-import app.iduanju.music.MusicEntitlement
-import app.iduanju.music.MusicFreePluginConfig
-import app.iduanju.music.MusicFreeSubscription
-import app.iduanju.music.MusicNASConfig
-import app.iduanju.music.MusicPlaylist
-import app.iduanju.music.MusicSourceKind
-import app.iduanju.music.MusicSourcePref
-import app.iduanju.music.MusicStore
-import app.iduanju.music.MusicSyncMeta
-import app.iduanju.music.MusicTrack
 import app.iduanju.novel.NovelProgressStore
 import app.iduanju.novel.NovelSyncBus
 import app.iduanju.plugin.PluginStore
@@ -44,7 +30,6 @@ import app.iduanju.ui.home.PluginEditorialCache
 import app.iduanju.ui.home.applyRestore
 import app.iduanju.ui.home.homeRefreshGate
 import app.iduanju.ui.home.toFingerprint
-import app.iduanju.ui.profile.invalidateActorRanking
 import app.iduanju.ui.search.clearSearchHotCache
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -57,17 +42,11 @@ import java.io.File
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 import app.iduanju.data.AppBackup.BackupException
-import app.iduanju.data.AppBackup.RemoteCarryover
 import app.iduanju.data.AppBackup.RestoreSummary
 
 
-/** 未压缩的归档 JSON；WebDAV 同步在上传前还要往里写删除记录（portable.configTombstones）。 */
-internal suspend fun AppBackup.createBackupJsonImpl(
-    ctx: Context,
-    preserving: RemoteCarryover? = null,
-    excludeSyncV2LargeFiles: Boolean = false,
-    forDocOnly: Boolean = false,
-): JSONObject {
+/** 未压缩的归档 JSON。 */
+internal suspend fun AppBackup.createBackupJsonImpl(ctx: Context): JSONObject {
     val app = IdjApp.instance
     withContext(Dispatchers.Main.immediate) { app.library.flush() }
     app.tvbox.flushForBackup()
@@ -83,22 +62,17 @@ internal suspend fun AppBackup.createBackupJsonImpl(
         root.put("createdAt", System.currentTimeMillis() / 1000.0 - 978307200.0)
         root.put("appVersion", ver)
         root.put("portable", portable)
-        preserving?.defaultsPlistBase64?.takeIf { it.isNotEmpty() }?.let { root.put("defaultsPlistBase64", it) }
-        preserving?.pluginsIndexBase64?.takeIf { it.isNotEmpty() }?.let { root.put("pluginsIndexBase64", it) }
 
-        // 1. Android SharedPreferences lossless snapshot (strictly excluding WebDAV & Hongguo web credentials).
+        // 1. Android SharedPreferences lossless snapshot (strictly excluding Hongguo web credentials).
         val prefsObj = exportAndroidPrefs(ctx)
         root.put("androidPrefsBase64", b64(prefsObj.toString().toByteArray(Charsets.UTF_8)))
 
         // 2. Installed plugin files (bundle.idjplugin, storage.json, plus peer unpacked files for cross-platform stability)
         val pluginFiles = JSONObject()
-        if (!forDocOnly) {
+        run {
             val pluginsRoot = File(ctx.filesDir, "plugins")
             pluginsRoot.listFiles()?.filter { it.isDirectory && isSafeSingleName(it.name) }?.sortedBy { it.name }?.forEach { dir ->
                 val filesMap = JSONObject()
-                preserving?.extraPluginFiles?.get(dir.name)?.entries?.sortedBy { it.key }?.forEach { (k, v) ->
-                    if (isSafeSingleName(k) && k != "plugin.log") filesMap.put(k, v)
-                }
                 dir.listFiles()?.filter { it.isFile && it.name != "plugin.log" && isSafeSingleName(it.name) && it.length() <= (4 shl 20) }?.sortedBy { it.name }?.forEach { f ->
                     runCatching { filesMap.put(f.name, b64(f.readBytes())) }
                 }
@@ -118,13 +92,12 @@ internal suspend fun AppBackup.createBackupJsonImpl(
                 tvboxBytes += bytes.size
             }
         }
-        if (!forDocOnly) {
+        run {
             val tvboxRoot = File(ctx.filesDir, "tvbox")
             for (sub in listOf("repos", "local")) {
                 val subDir = File(tvboxRoot, sub)
                 subDir.listFiles()?.filter { it.isFile && isSafeSingleName(it.name) }?.forEach { f ->
                     val rel = "$sub/${f.name}"
-                    if (excludeSyncV2LargeFiles && SyncV2Archive.isExcludedTvboxPath(rel)) return@forEach
                     val sz = f.length().toInt()
                     if (sz <= (8 shl 20) && tvboxBytes + sz <= (24 shl 20)) {
                         runCatching {
@@ -150,9 +123,9 @@ internal suspend fun AppBackup.createBackupJsonImpl(
 
         // 5. Local novel file + Android web novel shelf metadata (`novel-cache-v2/*/book.json`, skipping chapter bodies)
         val novelFiles = JSONObject()
-        if (!forDocOnly) {
+        run {
             var novelBytes = 0
-            if (!excludeSyncV2LargeFiles) {
+            run {
                 val localTxt = File(ctx.filesDir, "novel-local.txt")
                 if (localTxt.isFile && localTxt.length() <= (12 shl 20)) {
                     runCatching {
@@ -174,66 +147,11 @@ internal suspend fun AppBackup.createBackupJsonImpl(
                     }
                 }
             }
-            // Carry over iOS local novel files untouched when syncing cross-platform.
-            preserving?.extraNovelFiles?.forEach { (rel, b64Data) ->
-                if (!novelFiles.has(rel) && isSafeRelativePath(rel)) {
-                    novelFiles.put(rel, b64Data)
-                }
-            }
         }
         root.put("novelFiles", novelFiles)
 
         root
     }
-}
-
-internal fun AppBackup.toPortableTrackJson(t: MusicTrack): JSONObject = JSONObject()
-    .put("id", t.id)
-    .put("source", t.source.id)
-    .put("sourceTrackId", t.sourceTrackId)
-    .put("title", t.title)
-    .put("artist", t.artist)
-    .put("album", t.album)
-    .put("coverURL", t.coverURL)
-    .put("durationSec", t.duration)
-    .put("qualityLabel", t.qualityLabel)
-    .put("entitlement", when (t.entitlement) {
-        MusicEntitlement.PREVIEW -> "preview"
-        else -> "full"
-    })
-    .apply {
-        t.streamURL?.let { put("streamURL", it) }
-        t.artistId?.let { put("artistId", it) }
-        t.albumId?.let { put("albumId", it) }
-        t.extraMeta?.get("pluginId")?.let { put("pluginId", it) }
-        t.extraMeta?.get("extraHash")?.let { put("extraHash", it) }
-    }
-
-internal fun AppBackup.fromPortableTrackJson(o: JSONObject): MusicTrack {
-    val ent = when (o.optString("entitlement").lowercase()) {
-        "preview" -> MusicEntitlement.PREVIEW.name
-        "full" -> MusicEntitlement.FULL.name
-        else -> MusicEntitlement.UNKNOWN.name
-    }
-    val extra = LinkedHashMap<String, String>()
-    o.optString("pluginId").takeIf { it.isNotBlank() && it != "null" }?.let { extra["pluginId"] = it }
-    o.optString("extraHash").takeIf { it.isNotBlank() && it != "null" }?.let { extra["extraHash"] = it }
-    return MusicTrack(
-        id = o.optString("id"),
-        title = o.optString("title"),
-        artist = o.optString("artist"),
-        album = o.optString("album"),
-        coverURL = o.optString("coverURL"),
-        duration = o.optDouble("durationSec", 0.0),
-        sourceId = o.optString("source", MusicSourceKind.NETEASE.id).lowercase(),
-        sourceTrackId = o.optString("sourceTrackId"),
-        streamURL = o.optString("streamURL").takeIf { it.isNotBlank() && it != "null" },
-        qualityLabel = o.optString("qualityLabel", "SQ").ifBlank { "SQ" },
-        entitlementName = ent,
-        extraMeta = extra.takeIf { it.isNotEmpty() },
-        artistId = o.optString("artistId").takeIf { it.isNotBlank() && it != "null" },
-        albumId = o.optString("albumId").takeIf { it.isNotBlank() && it != "null" },
-    )
 }
 
 private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
@@ -306,8 +224,10 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
     }
     out.put("pluginBundles", bundles)
 
-    // Telegram channels
-    out.put("tgChannels", JSONArray(app.tg.channels.map { it.toJSON() }))
+    // Telegram channels（功能已移除：旧备份恢复时暂存的原始 JSON 原样透传，字段保留兼容）
+    out.put("tgChannels", runCatching {
+        JSONArray(ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).getString(LEGACY_TG_CHANNELS_KEY, null) ?: "[]")
+    }.getOrDefault(JSONArray()))
 
     // Manga favorites (with tombstones) & progress (with tombstones)
     out.put("mangaFavorites", JSONArray(app.manga.favorites.map { it.json() }))
@@ -426,94 +346,10 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
         out.put("legadoAuth", authObj)
     }
 
-    // Music (favorites, recents, playlists, NAS, account logins/cookies, LX custom sources)
-    val ms = app.musicStore
-    val lx = app.lxMusicStore
-    val musicObj = JSONObject()
-    musicObj.put("favorites", JSONArray(ms.favorites.map(this::toPortableTrackJson)))
-    musicObj.put("recents", JSONArray(ms.recents.map(this::toPortableTrackJson)))
-    musicObj.put("playlists", JSONArray(ms.playlists.map { pl ->
-        JSONObject()
-            .put("id", pl.id)
-            .put("name", pl.name)
-            .put("subtitle", pl.subtitle)
-            .put("createdAtMs", pl.createdAtMs)
-            .put("coverURL", pl.coverURL)
-            .put("tracks", JSONArray(pl.tracks.map(this::toPortableTrackJson)))
-    }))
-    musicObj.put("nasConfigs", JSONArray(ms.nasConfigs.map { n ->
-        JSONObject()
-            .put("id", n.id)
-            .put("kind", n.kind.id)
-            .put("name", n.name)
-            .put("serverURL", n.serverURL)
-            .put("username", n.username)
-            .put("password", n.passwordOrToken)
-            .put("enabled", n.enabled)
-    }))
-    musicObj.put("sources", JSONArray(ms.sourcePrefs.map { s ->
-        JSONObject()
-            .put("id", s.id)
-            .put("kind", s.kind.id)
-            .put("enabled", s.enabled)
-            .apply {
-                s.customCookie?.takeIf { it.isNotBlank() }?.let { put("customCookie", it) }
-                s.accountNickname?.takeIf { it.isNotBlank() }?.let { put("accountNickname", it) }
-                s.accountAvatarURL?.takeIf { it.isNotBlank() }?.let { put("accountAvatarURL", it) }
-                ms.syncMeta.sourceUpdatedAt[s.kind.id]?.takeIf { it > 0L }?.let { put("updatedAtMs", it) }
-                ms.syncMeta.sourceLoggedOutAt[s.kind.id]?.takeIf { it > 0L }?.let { put("loggedOutAtMs", it) }
-            }
-    }))
-    musicObj.put("syncMeta", runCatching { JSONObject(gson.toJson(ms.syncMeta)) }.getOrDefault(JSONObject()))
-    musicObj.put("lxSources", JSONArray(lx.sources.map { item ->
-        JSONObject()
-            .put("id", item.id)
-            .put("name", item.name)
-            .put("description", item.description)
-            .put("version", item.version)
-            .put("author", item.author)
-            .put("homepage", item.homepage)
-            .apply { item.sourceURL?.let { put("sourceURL", it) } }
-            .put("script", item.script)
-            .put("enabled", item.enabled)
-            .put("sources", JSONObject().apply {
-                item.sources.forEach { (pk, pl) ->
-                    put(pk, JSONObject().put("name", pl.name).put("type", pl.type).put("actions", JSONArray(pl.actions)).put("qualitys", JSONArray(pl.qualitys)))
-                }
-            })
-            .put("addedAtMs", item.addedAt)
-    }))
-    musicObj.put("preferLXSource", lx.preferLXSource)
-    val mf = app.musicFreeStore
-    if (mf.plugins.isNotEmpty()) {
-        musicObj.put("musicFreePlugins", JSONArray(mf.plugins.map { item ->
-            JSONObject()
-                .put("id", item.id)
-                .put("name", item.name)
-                .put("version", item.version)
-                .put("author", item.author)
-                .apply {
-                    item.srcUrl?.let { put("srcUrl", it) }
-                    item.sourceURL?.let { put("sourceURL", it) }
-                }
-                .put("script", item.script)
-                .put("enabled", item.enabled)
-                .put("capabilities", JSONArray(item.capabilities))
-                .put("supportedSearchType", JSONArray(item.supportedSearchType))
-                .put("addedAtMs", item.addedAt)
-        }))
-    }
-    if (mf.subscriptions.isNotEmpty()) {
-        musicObj.put("musicFreeSubscriptions", JSONArray(mf.subscriptions.map { sub ->
-            JSONObject()
-                .put("id", sub.id)
-                .put("url", sub.url)
-                .put("name", sub.name)
-                .put("updatedAtMs", sub.updatedAt)
-                .put("pluginCount", sub.pluginCount)
-        }))
-    }
-    out.put("music", musicObj)
+    // Music（功能已移除：旧备份恢复时暂存的原始 JSON 原样透传，字段保留兼容）
+    out.put("music", runCatching {
+        JSONObject(ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).getString(LEGACY_MUSIC_KEY, null) ?: "{}")
+    }.getOrDefault(JSONObject()))
 
     // Hongguo Web Account login state + cookies
     app.hgWebAccount.exportPortableAuthJson()?.let { out.put("hongguoAccount", it) }
@@ -566,10 +402,11 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
         st.homeAliases.forEach { (k, v) -> aObj.put(k, v) }
         put("homeAliases", aObj)
         put("pinnedSearchSources", JSONArray(st.pinnedSearchSources))
-        put("showChannelsTab", st.showChannelsTab)
+        // 已移除入口的开关字段保留兼容：从原始 prefs 读、恢复时写回原始 prefs
+        put("showChannelsTab", ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).getBoolean("stv.home.showChannels", true))
         put("showMangaTab", st.showMangaTab)
         put("showNovelTab", st.showNovelTab)
-        put("showMusicTab", st.showMusicTab)
+        put("showMusicTab", ctx.getSharedPreferences("idj", Context.MODE_PRIVATE).getBoolean("stv.home.showMusic", true))
         put("showTVBoxTab", st.showTVBoxTab)
         put("enableCMS", st.enableCMS)
     })
@@ -581,10 +418,10 @@ private fun AppBackup.buildPortable(ctx: Context, app: IdjApp): JSONObject {
 
 
 internal fun AppBackup.shouldBackupPrefKey(prefName: String, key: String): Boolean {
-    // WebDAV credentials never leave device; Hongguo auth syncs cleanly via `portable.hongguoAccount`.
+    // Hongguo auth syncs cleanly via `portable.hongguoAccount`; 旧 WebDAV 凭据键同样永不离开本机。
     if (key.startsWith("stv.hg.web.") || key.startsWith("hg.web.") || key.startsWith("stv.webdav.") || key.startsWith("webdav.")) return false
-    // 设备 ID、引导页、更新检查、缓存等只属于本机，不导出也不导入
-    if (SyncPrefKeys.isDeviceLocal(prefName, key)) return false
+    // 设备 ID、引导页、更新检查、缓存等只属于本机，不导出也不导入（原 SyncPrefKeys 设备本地表内联于此）
+    if (isDeviceLocalPrefKey(prefName, key)) return false
     // Legado sources are exported separately in `legadoSourcesBase64` to avoid duplicating multi-MB blobs.
     if (prefName == "novel" && key == "sources") return false
     return true
@@ -616,3 +453,13 @@ internal fun AppBackup.exportAndroidPrefs(ctx: Context): JSONObject {
     return out
 }
 
+
+/** 设备本地键：只属于本机，不导出也不导入。 */
+private fun isDeviceLocalPrefKey(prefName: String, key: String): Boolean = when (prefName) {
+    "idj" -> key in setOf(
+        "stv.onboarding.done", "update.lastCheck", "update.ignoredTag", "stv.danmaku.did", "stv.danmaku.iid",
+        "hg.purePlayerDevice", "dev.playerSystemProxy", "playbackCacheMB", "stv.music.cloudPlaylists",
+    ) || key.startsWith("stv.huangguo.")
+    "novel" -> key == "rankSource" || key.startsWith("cloudShelf.")
+    else -> false
+}

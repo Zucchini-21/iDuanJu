@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,26 +118,13 @@ fun FeatureManagementScreen(onBack: () -> Unit) {
                 GroupItem("发现与追踪") {
                     val lib = ia.library
                     LinkRow("观看历史", ProfileIcons.history, trailing = lib.history.size.takeIf { it > 0 }?.toString()) { go("library/history") }
-                    RowDivider()
-                    LinkRow("剧星榜", ProfileIcons.star) { go("actorRank") }
                 }
             }
             item("content", "group") {
                 GroupItem("内容") {
-                    LinkRow("Telegram 频道", ProfileIcons.telegram, trailing = "${ia.tg.visible(ia.cms.adultUnlocked).size} 个") { go("home/channels") }
-                    RowDivider()
                     LinkRow("漫画", ProfileIcons.manga, trailing = ia.manga.favorites.size.takeIf { it > 0 }?.let { "收藏 $it" }) { go("home/manga") }
                     RowDivider()
                     LinkRow("小说", ProfileIcons.manga, sub = "TXT、阅读书源、搜索与发现") { go("novel") }
-                    RowDivider()
-                    val loggedMusic = ia.musicStore.sourcePrefs.count { !it.customCookie.isNullOrBlank() }
-                    val totalMusicSrc = ia.musicStore.enabledOnlineSources.size + ia.musicStore.nasConfigs.size
-                    LinkRow(
-                        "音乐与音源设置",
-                        Icons.Filled.MusicNote,
-                        sub = "账号登录、音源优先级、个人 NAS 与缓存",
-                        trailing = if (loggedMusic > 0) "已登 $loggedMusic · $totalMusicSrc 源" else "$totalMusicSrc 源",
-                    ) { go("music/settings") }
                     RowDivider()
                     LinkRow("下载管理", ProfileIcons.download) { go("downloads") }
                     RowDivider()
@@ -152,13 +138,6 @@ fun FeatureManagementScreen(onBack: () -> Unit) {
             }
             item("backup", "group") {
                 GroupItem("数据备份与迁移") {
-                    LinkRow(
-                        "WebDAV 多端同步",
-                        ProfileIcons.cloud,
-                        trailing = ia.webdav.statusBadge ?: "未配置",
-                        sub = "iOS / Android 双向合并进度、收藏与已装插件",
-                    ) { go("webdav") }
-                    RowDivider()
                     LinkRow(
                         if (backupBusy) "正在处理备份…" else "导出完整备份（.idjbackup）",
                         ProfileIcons.backup,
@@ -361,8 +340,8 @@ private fun ActRow(title: String, icon: ImageVector, scope: CoroutineScope, onDo
 
 
 /**
- * 「我的」页下方原有入口组（剧星榜 / Telegram 频道 / 漫画 / 小说 / 音乐与音源 / 下载管理 /
- * WebDAV / 导出与恢复备份）：与功能管理页同一批行、同一路由，保留在「我的」页继续滚动显示。
+ * 「我的」页下方原有入口组（漫画 / 小说 / 下载管理 / 导出与恢复备份）：
+ * 与功能管理页同一批行、同一路由，保留在「我的」页继续滚动显示。
  * 外观 / 更新 / 设备维护仍只在功能管理页。
  */
 @Composable

@@ -12,7 +12,6 @@ object TvRoutes {
     const val HISTORY = "history"
     const val FAVORITES = "favorites"
     const val SOURCES = "sources"
-    const val SYNC = "sync"
     const val COLLECTION = "collection/{title}/{ids}"
     /** 与 ui/Routes.kt 的 detail / player 字符串格式一致。 */
     const val DETAIL = "detail/{sid}"

@@ -2,7 +2,6 @@ package app.iduanju.ui
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -86,7 +84,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** The root tab pages: they cross-fade, everything else is pushed. */
-private val RootRoutes = setOf("home", "tvbox", "category", "music", "novel", "profile")
+private val RootRoutes = setOf("home", "tvbox", "category", "novel", "profile")
 
 /** Lets deep rows (继续观看 · 全部) open a route without threading callbacks through every page. */
 val LocalNavigate = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -100,8 +98,6 @@ fun RootScreen(initialRoute: String? = null) {
         runCatching { nav.navigate(to) }
     }
     val updater = app.iduanju.IdjApp.instance.updater
-    val webdav = app.iduanju.IdjApp.instance.webdav
-    val rootScope = rememberCoroutineScope()
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         // AGSL shaders compile on Frame 2+ asynchronously on RenderThread (and 120Hz frames are ~8ms each),
@@ -111,17 +107,12 @@ fun RootScreen(initialRoute: String? = null) {
         app.iduanju.ui.components.GlassRenderSafety.markStartupRenderHealthy()
     }
     LaunchedEffect(Unit) { updater.autoCheck() }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(2_200)
-        webdav.autoSyncIfNeeded()
-    }
-    DisposableEffect(lifecycleOwner, webdav) {
+    DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
-                app.iduanju.music.AppAudioArbiter.appInForeground = true
+                app.iduanju.data.AppAudioArbiter.appInForeground = true
             } else if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                app.iduanju.music.AppAudioArbiter.appInForeground = false
-                rootScope.launch { webdav.autoSyncIfNeeded() }
+                app.iduanju.data.AppAudioArbiter.appInForeground = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -132,15 +123,13 @@ fun RootScreen(initialRoute: String? = null) {
         kotlinx.coroutines.delay(1_500)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.iduanju.ui.player.PlayerWarmup.run() }
     }
-    val showMusicTab = app.iduanju.IdjApp.instance.settings.showMusicTab
     val showNovelTab = app.iduanju.IdjApp.instance.settings.showNovelTab
     val showTVBoxTab = app.iduanju.IdjApp.instance.settings.showTVBoxTab
-    val tabRoutes = remember(showTVBoxTab, showMusicTab, showNovelTab) {
+    val tabRoutes = remember(showTVBoxTab, showNovelTab) {
         buildList {
             add("home")
             if (showTVBoxTab) add("tvbox")
             add("category")
-            if (showMusicTab) add("music")
             if (showNovelTab) add("novel")
             add("profile")
         }
@@ -151,9 +140,9 @@ fun RootScreen(initialRoute: String? = null) {
     val route = back?.destination?.route ?: "home"
     val activeTab = tabRoutes.indexOf(route).takeIf { it >= 0 } ?: tab.coerceIn(0, (tabRoutes.size - 1).coerceAtLeast(0))
     LaunchedEffect(activeTab) { tab = activeTab }
-    LaunchedEffect(showTVBoxTab, showMusicTab, showNovelTab) {
+    LaunchedEffect(showTVBoxTab, showNovelTab) {
         val cur = nav.currentBackStackEntry?.destination?.route
-        if ((!showMusicTab && cur == "music") || (!showNovelTab && cur == "novel") || (!showTVBoxTab && cur == "tvbox")) {
+        if ((!showNovelTab && cur == "novel") || (!showTVBoxTab && cur == "tvbox")) {
             nav.navigate("home") {
                 popUpTo(nav.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -171,7 +160,6 @@ fun RootScreen(initialRoute: String? = null) {
                 smallestWidthDp = cfg.smallestScreenWidthDp,
             )
         }
-        val musicPlayer = app.iduanju.IdjApp.instance.musicPlayer
         val showChromeNav = atRoot && !((route == "home" || route == "novel") && novelImmersive)
         val navItems = buildList<Pair<String, @Composable (Boolean) -> Unit>> {
             add("首页" to { on -> YMTabIcon(YMTabGlyph.HOME, size = 21.dp, active = on) })
@@ -179,9 +167,6 @@ fun RootScreen(initialRoute: String? = null) {
                 add("TVBox" to { on -> YMTabIcon(YMTabGlyph.TVBOX, size = 21.dp, active = on) })
             }
             add("找剧" to { on -> YMTabIcon(YMTabGlyph.DISCOVER, size = 21.dp, active = on) })
-            if (showMusicTab) {
-                add("音乐" to { on -> YMTabIcon(YMTabGlyph.MUSIC, size = 21.dp, active = on) })
-            }
             if (showNovelTab) {
                 add("小说" to { on ->
                     Icon(
@@ -218,31 +203,19 @@ fun RootScreen(initialRoute: String? = null) {
             tab = tabRoutes.indexOf(nav.currentBackStackEntry?.destination?.route).takeIf { it >= 0 } ?: i
         }
 
-        // "home/<source>" (我的 → Telegram 频道 / 漫画) switches to the 首页 tab and shows that source page.
+        // "home/<source>" (我的 → 漫画) switches to the 首页 tab and shows that source page.
         val navigate: (String) -> Unit = { r ->
             val targetTabIdx = tabRoutes.indexOf(r)
             if (targetTabIdx >= 0) {
                 onSelectTab(targetTabIdx)
-            } else if (r == "home/music") {
-                val musicIdx = tabRoutes.indexOf("music")
-                if (musicIdx >= 0) onSelectTab(musicIdx) else nav.navigate("music")
             } else if (r.startsWith("home/")) {
-                app.iduanju.ui.home.HomeJump.label = mapOf("channels" to "频道", "manga" to "漫画")[r.removePrefix("home/")]
+                app.iduanju.ui.home.HomeJump.label = mapOf("manga" to "漫画")[r.removePrefix("home/")]
                 tab = 0
                 goHome()
             } else nav.navigate(r)
         }
         val reduceMotion = rememberSystemReduceMotion()
-        val fullMusicVisible = musicPlayer.showFullPlayer && musicPlayer.currentTrack != null
-        var musicDragDismissFraction by remember { mutableFloatStateOf(0f) }
-        val musicOverlayOpenProgress by animateFloatAsState(
-            targetValue = if (fullMusicVisible) 1f else 0f,
-            animationSpec = if (reduceMotion) tween(Motion.REDUCED_FADE) else tween(Motion.EXPAND_FULL, easing = Motion.ContinuityEase),
-            label = "musicOverlayBackdrop",
-        )
-        val effectiveMusicBackdrop = (musicOverlayOpenProgress * (1f - musicDragDismissFraction)).coerceIn(0f, 1f)
-
-        val rootBg = if (route == "music") app.iduanju.music.YMColors.base else IdjThemeColors.bg
+        val rootBg = IdjThemeColors.bg
         val rootBackdrop = rememberGlassBackdrop(rootBg)
 
         @OptIn(ExperimentalSharedTransitionApi::class)
@@ -258,14 +231,7 @@ fun RootScreen(initialRoute: String? = null) {
                     Row(
                         Modifier
                             .fillMaxSize()
-                            .background(rootBg)
-                            .graphicsLayer {
-                                if (!reduceMotion && effectiveMusicBackdrop > 0.001f) {
-                                    val s = 1f - 0.06f * effectiveMusicBackdrop // scales smoothly to 0.94f
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                            },
+                            .background(rootBg),
                     ) {
                         if (showChromeNav && metrics.useRail) {
                             GlassNavigationRail(
@@ -402,109 +368,12 @@ fun RootScreen(initialRoute: String? = null) {
                                 onPlay = { sid, ep -> nav.navigate(Routes.player(sid, ep)) },
                             )
                         }
-                        composable("tg/tdlib") {
-                            app.iduanju.tg.TDLibSettingsScreen(
-                                onBack = { nav.popBackStack() },
-                                onOpenChat = { chatId, title ->
-                                    nav.navigate("tg/chat/$chatId/" + android.net.Uri.encode(title))
-                                },
-                            )
-                        }
-                        composable(
-                            "tg/chat/{chatId}/{title}",
-                            arguments = listOf(
-                                navArgument("chatId") { type = NavType.LongType },
-                                navArgument("title") { type = NavType.StringType },
-                            ),
-                        ) { e ->
-                            val args = requireNotNull(e.arguments)
-                            app.iduanju.tg.TDChatScreen(
-                                chatId = args.getLong("chatId"),
-                                title = android.net.Uri.decode(args.getString("title").orEmpty()),
-                                onBack = { nav.popBackStack() },
-                                onPlay = { sid -> nav.navigate(Routes.player(sid, 1)) },
-                            )
-                        }
-                        composable(
-                            "tg/preview/{username}?msgId={msgId}",
-                            arguments = listOf(
-                                navArgument("username") { type = NavType.StringType },
-                                navArgument("msgId") { type = NavType.IntType; defaultValue = 0 },
-                            ),
-                        ) { e ->
-                            val args = requireNotNull(e.arguments)
-                            app.iduanju.tg.TGChannelPreviewScreen(
-                                username = android.net.Uri.decode(args.getString("username").orEmpty()),
-                                focusMsgId = args.getInt("msgId"),
-                                onBack = { nav.popBackStack() },
-                                onPlay = { sid -> nav.navigate(Routes.player(sid, 1)) },
-                            )
-                        }
-                        composable("webdav") { app.iduanju.ui.profile.WebDAVSyncScreen(onBack = { nav.popBackStack() }) }
                         composable("hongguo-login") { app.iduanju.ui.profile.HongguoLoginScreen(onBack = { nav.popBackStack() }) }
                         composable("sources") { app.iduanju.ui.profile.SourcesScreen(onBack = { nav.popBackStack() }) }
                         composable("plugins") { app.iduanju.ui.profile.PluginsScreen(onBack = { nav.popBackStack() }) }
                         composable("content-filter") { app.iduanju.ui.profile.ContentFilterScreen(onBack = { nav.popBackStack() }) }
                         composable("novel") { app.iduanju.novel.NovelScreen(onBack = { nav.popBackStack() }, embedded = showNovelTab, isRootTab = showNovelTab, onFullScreenChange = { novelImmersive = it }) }
-                        composable("music") { app.iduanju.music.MusicHomePage(isRootTab = showMusicTab, onBack = { nav.popBackStack() }) }
-                        composable("music/daily") { app.iduanju.music.MusicDailyRecScreen(onBack = { nav.popBackStack() }) }
-                        composable("music/settings") { app.iduanju.music.MusicSettingsScreen(onBack = { nav.popBackStack() }) }
-                        composable(
-                            "music/artist?name={name}&id={id}&src={src}&cover={cover}",
-                            arguments = listOf("name", "id", "src", "cover").map { navArgument(it) { defaultValue = "" } },
-                        ) { e ->
-                            val args = requireNotNull(e.arguments)
-                            app.iduanju.music.MusicArtistDetailScreen(
-                                name = args.getString("name").orEmpty(),
-                                artistId = args.getString("id")?.takeIf { it.isNotBlank() },
-                                sourceId = args.getString("src").orEmpty().ifBlank { "netease" },
-                                coverHint = args.getString("cover").orEmpty(),
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable(
-                            "music/album?name={name}&id={id}&artist={artist}&aid={aid}&src={src}&cover={cover}",
-                            arguments = listOf("name", "id", "artist", "aid", "src", "cover").map { navArgument(it) { defaultValue = "" } },
-                        ) { e ->
-                            val args = requireNotNull(e.arguments)
-                            app.iduanju.music.MusicAlbumDetailScreen(
-                                name = args.getString("name").orEmpty(),
-                                albumId = args.getString("id")?.takeIf { it.isNotBlank() },
-                                artist = args.getString("artist").orEmpty(),
-                                artistId = args.getString("aid")?.takeIf { it.isNotBlank() },
-                                sourceId = args.getString("src").orEmpty().ifBlank { "netease" },
-                                coverHint = args.getString("cover").orEmpty(),
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("music/chart/{id}") { e ->
-                            val chartId = android.net.Uri.decode(e.arguments?.getString("id").orEmpty())
-                            val chart = app.iduanju.music.MusicProviderHub.findCachedChart(chartId)
-                            app.iduanju.music.MusicTrackListScreen(
-                                title = chart?.name ?: "榜单详情",
-                                subtitle = chart?.let { "${it.updatedLabel} · ${it.tracks.size} 首" } ?: "实时榜单",
-                                tracks = chart?.tracks.orEmpty(),
-                                canClone = chart != null,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
-                        composable("music/playlist/{id}") { e ->
-                            val plId = android.net.Uri.decode(e.arguments?.getString("id").orEmpty())
-                            val pl = app.iduanju.IdjApp.instance.musicStore.findPlaylistById(plId)
-                            app.iduanju.music.MusicTrackListScreen(
-                                title = pl?.name ?: "歌单详情",
-                                subtitle = pl?.subtitle ?: "歌单",
-                                tracks = pl?.tracks.orEmpty(),
-                                canClone = pl?.isCloud == true,
-                                remoteSource = pl?.source,
-                                remotePlaylistId = pl?.remoteId,
-                                remotePluginId = pl?.pluginId,
-                                playlistId = pl?.id,
-                                onBack = { nav.popBackStack() },
-                            )
-                        }
                         composable("licenses") { app.iduanju.ui.profile.LicensesScreen(onBack = { nav.popBackStack() }) }
-                        composable("actorRank") { app.iduanju.ui.profile.ActorRankScreen(onBack = { nav.popBackStack() }) }
                         composable("actor/{id}?name={name}&avatar={avatar}&role={role}&intro={intro}&pluginId={pluginId}",
                             arguments = listOf("name", "avatar", "role", "intro", "pluginId").map { navArgument(it) { defaultValue = "" } }) { entry ->
                             val args = requireNotNull(entry.arguments)
@@ -589,18 +458,6 @@ fun RootScreen(initialRoute: String? = null) {
                     }
                     }
 
-                    // Mode c backdrop dim (30% dim synchronized with full music player open & drag-dismiss)
-                    if (effectiveMusicBackdrop > 0.001f) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.30f * effectiveMusicBackdrop)),
-                        )
-                    }
-
-                    val showGlobalMiniBar = musicPlayer.shouldShowGlobalMiniBar && !(route == "home" && novelImmersive) && !fullMusicVisible
-                    val miniPlayerEnter = fadeIn(tween(if (reduceMotion) Motion.REDUCED_FADE else Motion.SHORT, easing = Motion.ContinuityEase))
-                    val miniPlayerExit = Motion.outgoingFade(Motion.EXPAND_FULL, reduceMotion)
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -610,18 +467,7 @@ fun RootScreen(initialRoute: String? = null) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = !metrics.useRail && showGlobalMiniBar,
-                            enter = miniPlayerEnter,
-                            exit = miniPlayerExit,
-                        ) {
-                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                app.iduanju.music.MusicMiniPlayerBar(
-                                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 14.dp),
-                                )
-                            }
-                        }
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showChromeNav && !metrics.useRail && !fullMusicVisible,
+                            visible = showChromeNav && !metrics.useRail,
                             enter = Motion.riseEnter(reduceMotion),
                             exit = Motion.riseExit(reduceMotion),
                         ) {
@@ -634,28 +480,10 @@ fun RootScreen(initialRoute: String? = null) {
                             )
                         }
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = metrics.useRail && showGlobalMiniBar,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 16.dp),
-                        enter = miniPlayerEnter,
-                        exit = miniPlayerExit,
-                    ) {
-                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                            app.iduanju.music.MusicMiniPlayerBar(
-                                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                            )
-                        }
-                    }
                     GlassToastHost(
                         Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, bottom = if (showChromeNav && !metrics.useRail) 82.dp else 28.dp),
                         backdrop = null,
-                    )
-                    app.iduanju.music.MusicNowPlayingOverlay(
-                        onDismissDragProgress = { musicDragDismissFraction = it },
                     )
                     app.iduanju.update.UpdateDialog(updater)
                     app.iduanju.ui.components.SiteVerifyHostOverlay()

@@ -16,22 +16,9 @@ import app.iduanju.core.novel.NovelHit
 import app.iduanju.core.plugin.DomainRule
 import app.iduanju.core.plugin.PluginBundle
 import app.iduanju.core.plugin.PluginSubscription
-import app.iduanju.core.tg.TGChannel
 import app.iduanju.core.tvbox.LenientJson
 import app.iduanju.core.tvbox.TVBoxState
 import app.iduanju.manga.MangaStore
-import app.iduanju.music.LXDeclaredPlatform
-import app.iduanju.music.LXMusicSourceConfig
-import app.iduanju.music.MusicEntitlement
-import app.iduanju.music.MusicFreePluginConfig
-import app.iduanju.music.MusicFreeSubscription
-import app.iduanju.music.MusicNASConfig
-import app.iduanju.music.MusicPlaylist
-import app.iduanju.music.MusicSourceKind
-import app.iduanju.music.MusicSourcePref
-import app.iduanju.music.MusicStore
-import app.iduanju.music.MusicSyncMeta
-import app.iduanju.music.MusicTrack
 import app.iduanju.novel.NovelProgressStore
 import app.iduanju.novel.NovelSyncBus
 import app.iduanju.plugin.PluginStore
@@ -43,7 +30,6 @@ import app.iduanju.ui.home.PluginEditorialCache
 import app.iduanju.ui.home.applyRestore
 import app.iduanju.ui.home.homeRefreshGate
 import app.iduanju.ui.home.toFingerprint
-import app.iduanju.ui.profile.invalidateActorRanking
 import app.iduanju.ui.search.clearSearchHotCache
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -61,8 +47,9 @@ import java.util.zip.Inflater
  * Full-fidelity local backup & smart-merge restore (`.idjbackup`).
  *
  * Binary framing (`IDJB\x01` + raw deflate RFC 1951) and JSON schema are 100% compatible with iOS `AppBackup.swift`,
- * including the `portable` cross-platform payload so iOS <-> Android WebDAV sync merges watch progress, favorites,
- * installed plugins, subscriptions, MacCMS sites, TVBox configs, Legado book sources, manga & TG channels seamlessly.
+ * including the `portable` cross-platform payload (watch progress, favorites, installed plugins, subscriptions,
+ * MacCMS sites, TVBox configs, Legado book sources, manga). 已移除功能的旧字段（portable.music / tgChannels）
+ * 以原始 JSON 透传保留，旧备份恢复不崩、再导出不丢。
  */
 object AppBackup {
     const val FILE_EXTENSION = "idjbackup"
@@ -76,8 +63,6 @@ object AppBackup {
         val history: Int = 0,
         val bookSources: Int = 0,
         val books: Int = 0,
-        /** 本次真正从云端拉下来的观看进度（远端比本地新或本地没有），电视端「最近一次从云端合并」用它接着看。 */
-        val pulled: List<WatchProgress> = emptyList(),
     ) {
         val toastText: String
             get() {
@@ -91,50 +76,6 @@ object AppBackup {
                 return if (parts.isEmpty()) "已恢复备份设置" else "已恢复：" + parts.joinToString(" · ")
             }
     }
-
-    /** Peer-platform (iOS) native blobs preserved across mixed-OS WebDAV two-way syncs. */
-    data class RemoteCarryover(
-        val defaultsPlistBase64: String? = null,
-        val pluginsIndexBase64: String? = null,
-        val extraNovelFiles: Map<String, String> = emptyMap(),
-        val extraPluginFiles: Map<String, Map<String, String>> = emptyMap(),
-    )
-
-    fun extractCarryover(rawData: ByteArray): RemoteCarryover? = runCatching {
-        val obj = JSONObject(String(decodeArchive(rawData), Charsets.UTF_8))
-        val plist = obj.optString("defaultsPlistBase64", "").takeIf { it.isNotEmpty() }
-        val pluginsIndex = obj.optString("pluginsIndexBase64", "").takeIf { it.isNotEmpty() }
-        val extraNovels = LinkedHashMap<String, String>()
-        obj.optJSONObject("novelFiles")?.let { nf ->
-            nf.keys().forEach { k ->
-                if (isSafeRelativePath(k) && k != "novel-local.txt" && !k.startsWith("android-books/")) {
-                    val v = nf.optString(k, "")
-                    if (v.isNotEmpty()) extraNovels[k] = v
-                }
-            }
-        }
-        val extraPlugins = LinkedHashMap<String, Map<String, String>>()
-        obj.optJSONObject("pluginFiles")?.let { pf ->
-            pf.keys().forEach { dir ->
-                if (!isSafeSingleName(dir)) return@forEach
-                val filesObj = pf.optJSONObject(dir) ?: return@forEach
-                val fileMap = LinkedHashMap<String, String>()
-                filesObj.keys().forEach { name ->
-                    if (isSafeSingleName(name)) {
-                        val v = filesObj.optString(name, "")
-                        if (v.isNotEmpty()) fileMap[name] = v
-                    }
-                }
-                if (fileMap.isNotEmpty()) extraPlugins[dir] = fileMap
-            }
-        }
-        RemoteCarryover(
-            defaultsPlistBase64 = plist,
-            pluginsIndexBase64 = pluginsIndex,
-            extraNovelFiles = extraNovels,
-            extraPluginFiles = extraPlugins,
-        )
-    }.getOrNull()
 
     internal val gson = Gson()
 
@@ -151,17 +92,16 @@ object AppBackup {
 
     internal val BACKUP_PREFS = listOf("idj", "library", "novel", "danmaku", "player", "stv_music_fx_v1", "idj_player_prefs")
 
-    suspend fun createBackupData(ctx: Context, preserving: RemoteCarryover? = null): ByteArray {
-        val root = createBackupJson(ctx, preserving)
+    suspend fun createBackupData(ctx: Context): ByteArray {
+        val root = createBackupJson(ctx)
         return withContext(Dispatchers.IO) { encodeArchive(root.toString().toByteArray(Charsets.UTF_8)) }
     }
 
-    internal suspend fun createBackupJson(
-        ctx: Context,
-        preserving: RemoteCarryover? = null,
-        excludeSyncV2LargeFiles: Boolean = false,
-        forDocOnly: Boolean = false,
-    ): JSONObject = createBackupJsonImpl(ctx, preserving, excludeSyncV2LargeFiles, forDocOnly)
+    internal suspend fun createBackupJson(ctx: Context): JSONObject = createBackupJsonImpl(ctx)
+
+    /** 已移除功能（音乐 / Telegram 频道）的 portable 字段原始 JSON 暂存键：恢复时存入、导出时原样写回。 */
+    internal const val LEGACY_MUSIC_KEY = "stv.legacy.music"
+    internal const val LEGACY_TG_CHANNELS_KEY = "stv.legacy.tgChannels"
 
     suspend fun restore(ctx: Context, rawData: ByteArray): RestoreSummary {
         val parsed = withContext(Dispatchers.IO) { parseArchive(rawData) }

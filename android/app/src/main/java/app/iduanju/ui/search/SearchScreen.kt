@@ -239,8 +239,7 @@ fun SearchScreen(
     suspend fun loadHot() {
         hotErr = null
         val candidates = ia.plugins.videoPlugins(ia.cms.adultUnlocked)
-        val firstPlugin = candidates.firstOrNull { !it.adult && ia.plugins.hasCapability(it.id, "peopleRank") }
-            ?: candidates.firstOrNull { !it.adult }
+        val firstPlugin = candidates.firstOrNull { !it.adult }
             ?: candidates.firstOrNull()
         if (firstPlugin == null) {
             hot = emptyList()

@@ -48,9 +48,9 @@ import androidx.compose.ui.platform.LocalContext
 
 private const val ASIDE_WIDTH_DP = 240
 private const val VERSION_PREFIX = "v"
-private val KIND_ORDER = listOf("短剧", "长视频", "采集站", "小说", "漫画", "音乐")
+private val KIND_ORDER = listOf("短剧", "长视频", "采集站", "小说", "漫画")
 
-private val KIND_ICONS = mapOf("短剧" to TvIcon.Bolt, "长视频" to TvIcon.Movie, "采集站" to TvIcon.Dns, "video" to TvIcon.Movie, "shortdrama" to TvIcon.Bolt, "novel" to TvIcon.File, "comic" to TvIcon.File, "music" to TvIcon.Play)
+private val KIND_ICONS = mapOf("短剧" to TvIcon.Bolt, "长视频" to TvIcon.Movie, "采集站" to TvIcon.Dns, "video" to TvIcon.Movie, "shortdrama" to TvIcon.Bolt, "novel" to TvIcon.File, "comic" to TvIcon.File)
 
 /** 片源管理（原型 sources.js）：健康概览、按类型分组的开关（整组全开 / 全停）、从网址添加、播放设置。 */
 @Composable
@@ -295,7 +295,7 @@ private fun SourcesAside(plugins: List<PluginStore.Installed>, updates: Int, sub
 private fun pluginGroups(plugins: List<PluginStore.Installed>): List<Pair<String, List<PluginStore.Installed>>> =
     plugins.groupBy { kindLabel(it) }.entries.sortedBy { (kind, _) -> KIND_ORDER.indexOf(kind).takeIf { it >= 0 } ?: KIND_ORDER.size }.map { it.key to it.value }
 
-private fun kindLabel(p: PluginStore.Installed): String = when (p.type) { "video" -> "长视频"; "shortdrama" -> "短剧"; "comic" -> "漫画"; "novel" -> "小说"; "music" -> "音乐"; else -> p.type }
+private fun kindLabel(p: PluginStore.Installed): String = when (p.type) { "video" -> "长视频"; "shortdrama" -> "短剧"; "comic" -> "漫画"; "novel" -> "小说"; else -> p.type }
 
 /** 按类型分组：标题 + 全开 / 全停，组内每行可聚焦，OK 切换且焦点不动。 */
 @Composable

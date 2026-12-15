@@ -236,7 +236,7 @@ class HongguoWebAccount(ctx: Context) {
 
     private fun authLoggedOutAtMs(): Long = sp.getLong(PREF_LOGGED_OUT_AT_KEY, 0L)
 
-    /** Exports Hongguo web login state + CookieManager session for cross-device WebDAV/.idjbackup sync. */
+    /** Exports Hongguo web login state + CookieManager session for .idjbackup backup. */
     fun exportPortableAuthJson(): JSONObject? {
         val upd = authUpdatedAtMs()
         val out = authLoggedOutAtMs()

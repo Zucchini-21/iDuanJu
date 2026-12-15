@@ -25,25 +25,11 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
         private set
     lateinit var pluginAccounts: app.iduanju.plugin.PluginAccountManager
         private set
-    lateinit var tdlib: app.iduanju.tg.TDLibService
-        private set
-    lateinit var tg: app.iduanju.tg.TGStore
-        private set
     lateinit var manga: app.iduanju.manga.MangaStore
         private set
     lateinit var huangguo: app.iduanju.core.huangguo.HuangguoClient
         private set
     lateinit var updater: app.iduanju.update.AppUpdater
-        private set
-    lateinit var webdav: app.iduanju.data.WebDAVSync
-        private set
-    lateinit var musicStore: app.iduanju.music.MusicStore
-        private set
-    lateinit var lxMusicStore: app.iduanju.music.LXMusicSourceStore
-        private set
-    lateinit var musicFreeStore: app.iduanju.music.MusicFreePluginStore
-        private set
-    lateinit var musicPlayer: app.iduanju.music.MusicPlayerController
         private set
 
     /** Covers: 黄果 CDNs obfuscate images (AES / XOR) — decoded in an OkHttp interceptor; TVBox covers carry request headers. */
@@ -55,7 +41,6 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
         .components {
             add(app.iduanju.tvbox.TVBoxPictureInterceptor)
             add(app.iduanju.plugin.PluginImageFetcher.Factory())
-            add(app.iduanju.tg.TDLibImageFetcher.Factory())
         }
         .crossfade(true).build()
 
@@ -80,19 +65,10 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
         tvbox = app.iduanju.tvbox.TVBoxStore(this)
         plugins = app.iduanju.plugin.PluginStore(this)
         pluginAccounts = app.iduanju.plugin.PluginAccountManager(this)
-        tdlib = app.iduanju.tg.TDLibService(this)
-        tdlib.bootstrapAsync()
-        tg = app.iduanju.tg.TGStore(this)
         manga = app.iduanju.manga.MangaStore(this)
         huangguo = app.iduanju.core.huangguo.HuangguoClient(filesDir, app.iduanju.huangguo.PrefsMap(this), app.iduanju.huangguo.WebViewCookieJar)
         app.iduanju.core.hls.HLSAdFilter.enabled = settings.adStripEnabled
         updater = app.iduanju.update.AppUpdater(this)
-        webdav = app.iduanju.data.WebDAVSync(this)
-        app.iduanju.music.AppAudioArbiter.init(this)
-        musicStore = app.iduanju.music.MusicStore(this)
-        lxMusicStore = app.iduanju.music.LXMusicSourceStore(this)
-        musicFreeStore = app.iduanju.music.MusicFreePluginStore(this)
-        musicPlayer = app.iduanju.music.MusicPlayerController(this, musicStore)
         // idj1 novel plugins: core engine asks the app for a plugin instance; the reader's progress writes push
         // to the site's official bookshelf through the shared PluginAccountManager (SPEC_ZH §6.6).
         app.iduanju.core.plugin.PluginNovelBridge.resolver = { id ->

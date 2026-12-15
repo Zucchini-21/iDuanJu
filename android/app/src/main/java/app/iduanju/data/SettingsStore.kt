@@ -18,13 +18,9 @@ data class HomeFolder(
 class SettingsStore(ctx: Context) {
     private val sp = ctx.getSharedPreferences("idj", Context.MODE_PRIVATE)
 
-    var showChannelsTab by mutableStateOf(sp.getBoolean("stv.home.showChannels", true))
-        private set
     var showMangaTab by mutableStateOf(sp.getBoolean("stv.home.showManga", true))
         private set
     var showNovelTab by mutableStateOf(sp.getBoolean("stv.home.showNovel", true))
-        private set
-    var showMusicTab by mutableStateOf(sp.getBoolean("stv.home.showMusic", true))
         private set
     var showTVBoxTab by mutableStateOf(sp.getBoolean("stv.home.showTVBox", false))
         private set
@@ -49,10 +45,8 @@ class SettingsStore(ctx: Context) {
     var unlockedFolderIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
-    fun updateShowChannelsTab(on: Boolean) { showChannelsTab = on; sp.edit().putBoolean("stv.home.showChannels", on).apply() }
     fun updateShowMangaTab(on: Boolean) { showMangaTab = on; sp.edit().putBoolean("stv.home.showManga", on).apply() }
     fun updateShowNovelTab(on: Boolean) { showNovelTab = on; sp.edit().putBoolean("stv.home.showNovel", on).apply() }
-    fun updateShowMusicTab(on: Boolean) { showMusicTab = on; sp.edit().putBoolean("stv.home.showMusic", on).apply() }
     fun updateShowTVBoxTab(on: Boolean) { showTVBoxTab = on; sp.edit().putBoolean("stv.home.showTVBox", on).apply() }
     fun updateEnableCMS(on: Boolean) { enableCMS = on; sp.edit().putBoolean("stv.sources.enableCMS", on).apply() }
     fun updateAllowTVBoxJar(on: Boolean) { allowTVBoxJar = on; sp.edit().putBoolean("stv.tvbox.allowJar", on).apply() }
@@ -118,10 +112,8 @@ class SettingsStore(ctx: Context) {
     }
 
     fun reloadFromPrefs() {
-        showChannelsTab = sp.getBoolean("stv.home.showChannels", true)
         showMangaTab = sp.getBoolean("stv.home.showManga", true)
         showNovelTab = sp.getBoolean("stv.home.showNovel", true)
-        showMusicTab = sp.getBoolean("stv.home.showMusic", true)
         showTVBoxTab = sp.getBoolean("stv.home.showTVBox", false)
         enableCMS = sp.getBoolean("stv.sources.enableCMS", false)
         allowTVBoxJar = sp.getBoolean("stv.tvbox.allowJar", false)
@@ -373,7 +365,7 @@ class SettingsStore(ctx: Context) {
             if (t.startsWith("site:")) return t.removePrefix("site:")
             if (t.startsWith("builtin:")) return t.removePrefix("builtin:")
             if (t.startsWith("plugin:") || t.startsWith("cms:")) return t
-            if (t in setOf("hongguo", "channels", "manga", "novel", "music")) return t
+            if (t in setOf("hongguo", "manga", "novel")) return t
             if (t.startsWith("cms_")) return "cms:$t"
             return "plugin:$t"
         }

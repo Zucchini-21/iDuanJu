@@ -28,7 +28,7 @@ data class WatchProgress(
     }
 }
 
-/** LWW tombstone metadata so deleted or cleared search history is never resurrected by backup / WebDAV merge. */
+/** LWW tombstone metadata so deleted or cleared search history is never resurrected by backup merge. */
 data class SearchHistoryMeta(
     val added: Map<String, Long> = emptyMap(),
     val deleted: Map<String, Long> = emptyMap(),
@@ -459,7 +459,7 @@ class LibraryStore(ctx: Context) {
         }
     }
 
-    /** Flush pending debounced writes synchronously before creating a backup or WebDAV sync. */
+    /** Flush pending debounced writes synchronously before creating a backup. */
     fun flush() {
         pendingSave?.cancel()
         writeSnapshotSync(history.toList(), favorites.toMap(), watchHistoryMeta(), favoritesMeta())
@@ -798,7 +798,7 @@ class LibraryStore(ctx: Context) {
 
         /**
          * Tombstone-aware LWW merge for search history:
-         * - Deleting or clearing locally suppresses older remote items on WebDAV sync.
+         * - Deleting or clearing locally suppresses older remote items on backup merge.
          * - Re-searching a term later (higher added timestamp) restores it cleanly.
          * - Restoring a legacy backup (no metadata) into a fresh install works seamlessly.
          */

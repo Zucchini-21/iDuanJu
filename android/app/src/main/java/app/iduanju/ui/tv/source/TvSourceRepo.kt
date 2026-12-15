@@ -1,7 +1,6 @@
 package app.iduanju.ui.tv.source
 
 import app.iduanju.core.cms.CMSCategory
-import app.iduanju.core.hongguo.HGActorRankPage
 import app.iduanju.core.hongguo.HGPage
 import app.iduanju.core.hongguo.HGPanel
 import app.iduanju.core.hongguo.HGSeries
@@ -23,10 +22,6 @@ abstract class TvSource(val id: String, val name: String) {
     /** 全部分类（首页子榜 Chip、找剧的片源 / 子榜行）。 */
     abstract val categories: List<CMSCategory>
     open suspend fun loadBoards(): List<TvBoard> = boards
-    open val supportsActorRank: Boolean = false
-    open suspend fun actorRank(offset: Int, session: String, startRank: Int): HGActorRankPage =
-        throw UnsupportedOperationException("此片源不支持剧星榜")
-    open suspend fun actorWorks(id: String): List<HGSeries>? = null
     abstract suspend fun rank(boardId: String, page: Int = 1, offset: Int? = null, sessionId: String? = null, seenIds: List<String> = emptyList()): HGPage
     abstract suspend fun filterPanel(genre: String = ""): HGPanel
     abstract suspend fun filteredList(filterIds: List<String>, offset: Int = 0, sessionId: String? = null, seenIds: List<String> = emptyList()): HGPage
@@ -57,23 +52,6 @@ class PluginTvSource(private val installed: app.iduanju.plugin.PluginStore.Insta
         boardsOf(provider.categories)
     }
 
-    override val supportsActorRank: Boolean
-        get() = IdjApp.instance.plugins.hasCapability(id, "peopleRank")
-
-    override suspend fun actorRank(offset: Int, session: String, startRank: Int): HGActorRankPage =
-        withContext(Dispatchers.IO) {
-            val provider = plugin()
-            if (!supportsActorRank || !provider.hasExport("peopleRank")) {
-                throw UnsupportedOperationException("此片源不支持剧星榜，请更新或更换插件")
-            }
-            provider.peopleRank(offset, session, 20, startRank)
-        }
-
-    override suspend fun actorWorks(id: String): List<HGSeries>? = withContext(Dispatchers.IO) {
-        val provider = plugin()
-        if (provider.hasExport("person")) provider.person(id).second.items else null
-    }
-
     override suspend fun rank(boardId: String, page: Int, offset: Int?, sessionId: String?, seenIds: List<String>): HGPage =
         withContext(Dispatchers.IO) { plugin().listBoard(boardId, page, offset, sessionId, seenIds) }
 
@@ -97,8 +75,6 @@ object TvSourceRepo {
 
     /** debug 夹具注册入口；release 永远为空。 */
     fun installFixtureLoader(loader: () -> List<TvSource>) { fixtureLoader = loader }
-
-    internal fun actorSources(): List<TvSource> = enabled().filter { it.supportsActorRank }
 
     fun enabled(): List<TvSource> {
         val real = IdjApp.instance.plugins.videoPlugins(IdjApp.instance.cms.adultUnlocked)

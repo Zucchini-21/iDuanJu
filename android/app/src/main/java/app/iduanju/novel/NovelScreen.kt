@@ -1806,7 +1806,7 @@ private object ShelfMemo {
     fun heavy(root: File): Boolean = root.listFiles().orEmpty().sumOf { File(it, "book.json").length() } > 1_500_000L
 }
 
-/** Notifies live NovelScreen instances to reload sources, shelf & reading progress after WebDAV/.idjbackup restore. */
+/** Notifies live NovelScreen instances to reload sources, shelf & reading progress after .idjbackup restore. */
 object NovelSyncBus {
     var revision by mutableIntStateOf(0)
         private set

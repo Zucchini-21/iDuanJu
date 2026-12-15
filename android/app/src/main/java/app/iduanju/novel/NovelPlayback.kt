@@ -28,7 +28,7 @@ import androidx.media3.session.MediaSession
 import app.iduanju.MainActivity
 import app.iduanju.core.novel.NovelMedia
 import app.iduanju.core.util.NetGuard
-import app.iduanju.music.AppAudioArbiter
+import app.iduanju.data.AppAudioArbiter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -27,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.iduanju.IdjApp
 import app.iduanju.core.hongguo.*
 import app.iduanju.ui.LocalNavigate
+import coil.compose.AsyncImage
 import app.iduanju.ui.components.ErrorState
 import app.iduanju.ui.components.GlassButton
 import app.iduanju.ui.components.LocalLayoutMetrics
@@ -38,6 +41,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 演员主页路由（原剧星榜页的 actorRoute，剧星榜移除后随演员主页保留）。 */
+internal fun actorRoute(actor: HGCelebrity) = "actor/${android.net.Uri.encode(actor.id)}?name=${android.net.Uri.encode(actor.name)}&avatar=${android.net.Uri.encode(actor.avatar)}&role=${android.net.Uri.encode(actor.role)}&intro=${android.net.Uri.encode(actor.intro)}&pluginId=${android.net.Uri.encode(actor.pluginId.orEmpty())}"
+
+@Composable
+internal fun ActorAvatar(url: String, size: Dp, modifier: Modifier = Modifier) {
+    val c = IdjThemeColors
+    AsyncImage(url, null, modifier.size(size).clip(CircleShape).background(c.glass).border(0.8.dp, c.text.copy(alpha = 0.12f), CircleShape), contentScale = ContentScale.Crop)
+}
 
 /** Kept per page so coming back from a drama shows the same list without a reload. */
 class ActorProfileState : ViewModel() {

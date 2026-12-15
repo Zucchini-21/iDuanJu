@@ -19,16 +19,6 @@
             column="75"/>
     </issue>
 
-    <issue
-        id="InlinedApi"
-        message="Field requires API level 26 (current min is 23): `android.media.AudioDeviceInfo#TYPE_USB_HEADSET`"
-        errorLine1="                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET"
-        errorLine2="                                                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/app/iduanju/music/MusicEffects.kt"
-            line="107"
-            column="74"/>
-    </issue>
 
     <issue
         id="InlinedApi"

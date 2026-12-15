@@ -68,10 +68,6 @@ private fun PlayerContent(seriesId: String, startEp: Int, onBack: () -> Unit, qu
     val pip = remember(session, activity) { PlayerPip(ctx, activity, session, ui) }
     val switchSeries by rememberUpdatedState(onSwitchSeries)
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(Unit) {
-        app.iduanju.IdjApp.instance.musicPlayer.enterImmersive("video")
-        onDispose { app.iduanju.IdjApp.instance.musicPlayer.leaveImmersive("video") }
-    }
     DisposableEffect(session, lifecycleOwner, activity) {
         session.beforePrepare = { enhance.sync(activity); enhance.install() }
         session.onEffectFailure = { enhance.onFailure() }

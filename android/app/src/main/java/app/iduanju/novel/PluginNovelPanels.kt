@@ -32,7 +32,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import app.iduanju.core.plugin.PluginNovelBridge
 import app.iduanju.core.plugin.PluginNovelReview
 import app.iduanju.core.util.ProviderException
-import app.iduanju.music.AppAudioArbiter
+import app.iduanju.data.AppAudioArbiter
 import app.iduanju.ui.components.*
 import app.iduanju.ui.theme.IdjThemeColors
 import kotlinx.coroutines.CoroutineScope

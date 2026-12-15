@@ -96,7 +96,6 @@ internal fun allManageableHomePages(): List<HomePageRef> {
     val raw = buildList {
         if (dynamicSources.isEmpty()) add(HomePageRef("empty-plugins", "发现", "empty-plugins", HomePageKind.FEATURE))
         else addAll(dynamicSources)
-        if (app.settings.showChannelsTab) add(built(HomeSource.channels, HomePageKind.FEATURE))
         if (app.settings.showMangaTab) add(built(HomeSource.manga, HomePageKind.FEATURE))
     }
     val byKey = raw.associateBy { it.key }
@@ -122,15 +121,7 @@ internal fun homePages(): List<HomePageRef> {
     return flat.ifEmpty { all.take(1) }
 }
 
-internal sealed interface PluginSubTab {
-    val id: String
-    val label: String
-    data class Group(override val id: String, override val label: String, val boards: List<BoardSpec.Plugin>) : PluginSubTab
-    data class ActorRank(val pluginId: String) : PluginSubTab {
-        override val id get() = "actor:$pluginId"
-        override val label get() = "剧星榜"
-    }
-}
+internal data class PluginSubTab(val id: String, val label: String, val boards: List<BoardSpec.Plugin>)
 
 internal object PluginEditorialCache {
     val categories = mutableStateMapOf<String, List<app.iduanju.core.cms.CMSCategory>>()
@@ -176,9 +167,6 @@ internal fun buildPluginSubTabs(p: PluginStore.Installed, cats: List<app.iduanju
     }
     if (groups.isEmpty()) return emptyList()
     val out = mutableListOf<PluginSubTab>()
-    groups.forEach { (k, pair) -> out += PluginSubTab.Group(k, pair.first, pair.second) }
-    if (IdjApp.instance.plugins.hasCapability(p.id, "peopleRank")) {
-        out += PluginSubTab.ActorRank(p.id)
-    }
+    groups.forEach { (k, pair) -> out += PluginSubTab(k, pair.first, pair.second) }
     return out
 }

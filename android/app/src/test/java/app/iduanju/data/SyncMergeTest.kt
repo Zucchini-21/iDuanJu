@@ -8,13 +8,6 @@ import app.iduanju.core.novel.NovelChapter
 import app.iduanju.core.novel.NovelHit
 import app.iduanju.core.novel.NovelSources
 import app.iduanju.manga.MangaStore
-import app.iduanju.music.MusicNASConfig
-import app.iduanju.music.MusicPlaylist
-import app.iduanju.music.MusicSourceKind
-import app.iduanju.music.MusicSourcePref
-import app.iduanju.music.MusicStore
-import app.iduanju.music.MusicSyncMeta
-import app.iduanju.music.MusicTrack
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -185,7 +178,7 @@ class SyncMergeTest {
     }
 
     @Test
-    fun manualCloudSyncRestoresClearedHistoryWithEpisodesAndSurvivesWebDavMerge() {
+    fun manualCloudSyncRestoresClearedHistoryWithEpisodesAndSurvivesBackupMerge() {
         val clearTs = 1_765_001_000_000L
         val clearedMeta = WatchHistoryMeta(
             deleted = mapOf(
@@ -224,15 +217,15 @@ class SyncMergeTest {
         assertNull(restoredMeta.deleted["com.iduanju.hongguo:71001"])
         assertNull(restoredMeta.deleted["com.iduanju.hongguo:71002"])
 
-        // Subsequent WebDAV merge carrying the old clearTs must NOT wipe the restored items
-        val (afterWebDav, _) = LibraryStore.mergeWatchHistoryState(
+        // Subsequent backup merge carrying the old clearTs must NOT wipe the restored items
+        val (afterMerge, _) = LibraryStore.mergeWatchHistoryState(
             localItems = restored,
             localMeta = restoredMeta,
             incomingItems = emptyList(),
             incomingMeta = WatchHistoryMeta(clearedAt = clearTs),
         )
-        assertEquals(listOf("com.iduanju.hongguo:71001", "com.iduanju.hongguo:71002"), afterWebDav.map { it.seriesId })
-        assertEquals(listOf(36, 47), afterWebDav.map { it.episodeNumber })
+        assertEquals(listOf("com.iduanju.hongguo:71001", "com.iduanju.hongguo:71002"), afterMerge.map { it.seriesId })
+        assertEquals(listOf(36, 47), afterMerge.map { it.episodeNumber })
 
         // Post-clear locally watched drama stays strictly above restored pre-clear cloud records
         val localPostClear = WatchProgress("com.iduanju.hongguo:79999", "清空后新看", "", 4, 5, 10.0, 60.0, clearTs + 1L)
@@ -248,64 +241,6 @@ class SyncMergeTest {
             listOf("com.iduanju.hongguo:79999", "com.iduanju.hongguo:71001", "com.iduanju.hongguo:71002"),
             withLocal.map { it.seriesId },
         )
-    }
-
-    @Test
-    fun musicMergePreservesNewerLoginAndRecentsAndHonorsLogout() {
-        val tLocal = MusicTrack("t1", "歌1", "歌手1")
-        val tRemote = MusicTrack("t2", "歌2", "歌手2")
-        val localSrc = listOf(
-            MusicSourcePref("netease", MusicSourceKind.NETEASE.id, true, "MUSIC_U=fresh_local", "本地用户", null),
-        )
-        val staleRemoteSrc = listOf(
-            MusicSourcePref("netease", MusicSourceKind.NETEASE.id, true, null, null, null),
-        )
-
-        // Pulling stale remote backup without login MUST NOT wipe local login or local recents
-        val merged = MusicStore.mergeState(
-            localFavs = listOf(tLocal),
-            localRecents = listOf(tLocal),
-            localPlaylists = listOf(MusicPlaylist("pl1", "我的歌单", "1 首", tracks = listOf(tLocal), createdAtMs = 1000L)),
-            localNas = listOf(MusicNASConfig("n1", MusicSourceKind.NAVIDROME.id, "NAS", "https://nas.test", "u", "p")),
-            localSources = localSrc,
-            localMeta = MusicSyncMeta(
-                favAdded = mapOf("t1" to 2000L),
-                recentsPlayedAt = mapOf("t1" to 2000L),
-                sourceUpdatedAt = mapOf("netease" to 2000L),
-            ),
-            incomingFavs = listOf(tRemote),
-            incomingRecents = listOf(tRemote),
-            incomingPlaylists = emptyList(),
-            incomingNas = emptyList(),
-            incomingSources = staleRemoteSrc,
-            incomingMeta = MusicSyncMeta(
-                favAdded = mapOf("t2" to 1500L),
-                recentsPlayedAt = mapOf("t2" to 1500L),
-                sourceLoggedOutAt = mapOf("netease" to 1000L), // older logout < local login 2000L
-            ),
-        )
-        assertEquals("MUSIC_U=fresh_local", merged.sources.first { it.kind == MusicSourceKind.NETEASE }.customCookie)
-        assertEquals(listOf("t1", "t2"), merged.recents.map { it.id })
-        assertEquals(listOf("t1", "t2"), merged.favorites.map { it.id })
-        assertEquals(1, merged.playlists.size)
-        assertEquals(1, merged.nas.size)
-
-        // Newer explicit logout at t=3000 DOES propagate and log out local device
-        val afterLogout = MusicStore.mergeState(
-            localFavs = merged.favorites,
-            localRecents = merged.recents,
-            localPlaylists = merged.playlists,
-            localNas = merged.nas,
-            localSources = merged.sources,
-            localMeta = merged.meta,
-            incomingFavs = emptyList(),
-            incomingRecents = emptyList(),
-            incomingPlaylists = emptyList(),
-            incomingNas = emptyList(),
-            incomingSources = staleRemoteSrc,
-            incomingMeta = MusicSyncMeta(sourceLoggedOutAt = mapOf("netease" to 3000L)),
-        )
-        assertNull(afterLogout.sources.first { it.kind == MusicSourceKind.NETEASE }.customCookie)
     }
 
     @Test

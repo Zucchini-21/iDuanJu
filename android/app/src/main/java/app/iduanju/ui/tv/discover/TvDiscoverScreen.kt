@@ -97,16 +97,14 @@ private fun RankPanel(vm: TvDiscoverState, sources: List<TvSource>, open: (Strin
             catch (e: Exception) { Result.failure(e) }
         }
     }
-    val actorBoard = TvBoard("__tv_peopleRank", "剧星榜")
-    val boards = boardResult?.getOrNull().orEmpty() + listOf(actorBoard)
-    val board = vm.selectedBoard(boards).takeUnless { it == actorBoard && vm.boardId != actorBoard.id && (boardResult?.isSuccess != true || !source.supportsActorRank) }
-    val isActor = board == actorBoard
+    val boards = boardResult?.getOrNull().orEmpty()
+    val board = vm.selectedBoard(boards)
     var retry by remember(source, board?.id) { mutableIntStateOf(0) }
     LaunchedEffect(source, board?.id, retry, boardResult) {
-        if (!isActor && board != null) vm.loadRank(source, board.id)
+        if (board != null) vm.loadRank(source, board.id)
     }
     val scope = rememberCoroutineScope()
-    val current = board != null && !isActor && vm.rankIsCurrent(source, board.id)
+    val current = board != null && vm.rankIsCurrent(source, board.id)
     val ready = current && vm.rankItems.isNotEmpty()
     val reveal = rememberTvResultReveal(source to board?.id, ready)
     Column(verticalArrangement = Arrangement.spacedBy(TvDimens.spaceSm)) {
@@ -115,9 +113,7 @@ private fun RankPanel(vm: TvDiscoverState, sources: List<TvSource>, open: (Strin
         DiscoverChipLine("子榜", "discover:boards", board?.let { discoverBoardKey(it.id) },
             boards.map { b -> Triple(discoverBoardKey(b.id), b.name) { vm.sourceId = source.id; vm.boardId = b.id } })
         when {
-            boardResult == null && vm.boardId != actorBoard.id -> DiscoverPodiumSkeleton()
-            isActor ->
-                TvActorRankPanel(source.takeIf { it.supportsActorRank }, "discover:actors")
+            boardResult == null -> DiscoverPodiumSkeleton()
             boardResult?.isFailure == true -> TvEmptyState(title = "无法加载子榜", message = "检查网络或更换片源后再试",
                 action = Triple("重试", "discover:boards:retry", { boardsRetry++ }))
             board == null -> TvEmptyState(title = "这个片源没有剧集榜单", message = "请选择其他片源")

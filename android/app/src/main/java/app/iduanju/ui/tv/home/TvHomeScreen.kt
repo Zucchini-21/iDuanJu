@@ -10,8 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import app.iduanju.IdjApp
-import app.iduanju.ui.tv.discover.TvActorRankPanel
-import app.iduanju.ui.tv.discover.DiscoverChipLine
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,9 +83,8 @@ private fun HomeBody(context: TvHomeContext, state: TvHomeState, picks: List<HGS
         host.menu(title = "频道", subtitle = "选择首页片源", options = options)
     }
 
-    val tab = context.tab
     val boardTitle = context.boards.firstOrNull()?.title ?: "精选推荐"
-    val showHeroStage = tab?.isActorRank != true && !page.isUnsupported
+    val showHeroStage = !page.isUnsupported
     if (showHeroStage && picks.isNotEmpty()) {
         TvHomeHeroStage(
             picks = picks,
@@ -113,29 +110,9 @@ private fun HomeBody(context: TvHomeContext, state: TvHomeState, picks: List<HGS
     Column(Modifier.fillMaxWidth().padding(start = 92.dp, end = 40.dp)) {
         if (page.isUnsupported) HomeUnsupportedPage(page.label)
         HomeBoardRow(context, state, sourceKey, hasHero = picks.isNotEmpty())
-        if (tab?.isActorRank == true) {
-            HomeActorRank(tab.actorPluginId)
-            return
-        }
         ContinueShelf(shelfScroll("continue"))
         BoardShelves(page, context.boards)
     }
-}
-
-@Composable
-private fun HomeActorRank(pluginId: String?) {
-    val app = IdjApp.instance
-    val sources = remember(app.plugins.plugins.toList(), app.cms.adultUnlocked) {
-        TvSourceRepo.actorSources()
-    }
-    var selected by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
-    val source = if (pluginId != null) sources.firstOrNull { it.id == pluginId }
-        else sources.firstOrNull { it.id == selected } ?: sources.firstOrNull()
-    if (pluginId == null && sources.size > 1) {
-        DiscoverChipLine("片源", "home:actors:sources", source?.id?.let { "home:actors:source:$it" },
-            sources.map { item -> Triple("home:actors:source:${item.id}", item.name) { selected = item.id } })
-    }
-    TvActorRankPanel(source, "home:actors")
 }
 
 /** 货架横向滚动状态按页面记忆，返回首页时保持位置。 */

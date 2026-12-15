@@ -82,9 +82,9 @@ internal fun rememberMineBackupActions(): MineBackupActions {
         try {
             open()
         } catch (_: ActivityNotFoundException) {
-            toast.show("此设备未安装文件选择器，请使用 WebDAV 多端同步")
+            toast.show("此设备未安装文件选择器，无法导出/恢复备份")
         } catch (_: SecurityException) {
-            toast.show("此设备不允许打开文件选择器，请使用 WebDAV 多端同步")
+            toast.show("此设备不允许打开文件选择器，无法导出/恢复备份")
         }
     }
     return MineBackupActions(

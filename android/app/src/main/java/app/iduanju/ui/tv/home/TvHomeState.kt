@@ -21,7 +21,7 @@ import app.iduanju.ui.tv.source.TvSourceRepo
 internal data class TvHomeBoard(val id: String, val title: String, val spec: BoardSpec? = null, val fixtureId: String? = null)
 
 /** 电视首页的一个子榜 Tab。 */
-internal data class TvHomeTab(val id: String, val label: String, val boards: List<TvHomeBoard>, val isActorRank: Boolean = false, val actorPluginId: String? = null)
+internal data class TvHomeTab(val id: String, val label: String, val boards: List<TvHomeBoard>)
 
 /** 电视首页的一个片源页：内置源、视频插件或夹具片源；采集站 / 黄果暂只在找剧与搜索中提供。 */
 internal data class TvHomePage(
@@ -34,7 +34,7 @@ internal data class TvHomePage(
     val standaloneBoards: List<TvHomeBoard> = emptyList(),
 )
 
-/** 顶栏条目：片源或 TG 文件夹（文件夹只读展示，不提供编辑）。 */
+/** 顶栏条目：片源或文件夹（文件夹只读展示，不提供编辑）。 */
 internal data class TvHomeEntry(val token: String, val label: String, val pages: List<TvHomePage>, val isFolder: Boolean)
 
 /** 解析后的首页上下文（原型 resolveContext 的结果）。 */
@@ -102,8 +102,8 @@ internal fun buildTvHomeEntries(feed: HomeFeedState): List<TvHomeEntry> {
     return out.ifEmpty { fixtureEntries() }
 }
 
-/** 电视端首页不承载的页面：空插件占位、频道工作台、漫画、小说。 */
-private val SKIPPED_SOURCES = setOf("empty-plugins", HomeSource.channels.name, HomeSource.manga.name, HomeSource.novel.name)
+/** 电视端首页不承载的页面：空插件占位、漫画、小说。 */
+private val SKIPPED_SOURCES = setOf("empty-plugins", HomeSource.manga.name, HomeSource.novel.name)
 
 private fun pageOf(ref: HomePageRef, feed: HomeFeedState): TvHomePage? {
     if (ref.key in SKIPPED_SOURCES) return null
@@ -126,7 +126,7 @@ private fun pageOf(ref: HomePageRef, feed: HomeFeedState): TvHomePage? {
 }
 
 private fun tabsOf(ref: HomePageRef, feed: HomeFeedState): List<TvHomeTab> =
-    feed.tabs(ref).map { t -> TvHomeTab(t.id, t.label, t.boards.map { b -> TvHomeBoard(b.id, b.title, b) }, t.isActorRank, t.pluginId) }
+    feed.tabs(ref).map { t -> TvHomeTab(t.id, t.label, t.boards.map { b -> TvHomeBoard(b.id, b.title, b) }) }
 
 /** 没有任何内容片源时（debug 夹具）：每个夹具片源一页，子榜即它的榜单。 */
 private fun fixtureEntries(): List<TvHomeEntry> = TvSourceRepo.enabled().map { source ->

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Tv
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,21 +67,13 @@ fun SourcesScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) { tvboxResidueBytes = ia.tvbox.jarSandboxBytes() }
 
     SettingsPage("片源管理", onBack) {
-        Group("首页功能频道", footer = "可按个人使用习惯开启或隐藏首页顶部的频道、漫画、小说、音乐标签；关闭后仍可在「我的」或设置中随时重新开启。") {
-            SwitchRow("频道", ProfileIcons.telegram, "显示首页「频道」标签", ia.settings.showChannelsTab) {
-                ia.settings.updateShowChannelsTab(it)
-            }
-            RowDivider()
+        Group("首页功能频道", footer = "可按个人使用习惯开启或隐藏首页顶部的漫画、小说标签；关闭后仍可在「我的」或设置中随时重新开启。") {
             SwitchRow("漫画", ProfileIcons.manga, "显示首页「漫画」标签", ia.settings.showMangaTab) {
                 ia.settings.updateShowMangaTab(it)
             }
             RowDivider()
-            SwitchRow("底部小说入口", Icons.Filled.MenuBook, "在底部导航栏（平板侧栏）显示独立「小说」标签，与音乐平级", ia.settings.showNovelTab) {
+            SwitchRow("底部小说入口", Icons.Filled.MenuBook, "在底部导航栏（平板侧栏）显示独立「小说」标签", ia.settings.showNovelTab) {
                 ia.settings.updateShowNovelTab(it)
-            }
-            RowDivider()
-            SwitchRow("底部音乐入口", Icons.Filled.MusicNote, "在底部导航栏（平板侧栏）显示独立「音乐」标签", ia.settings.showMusicTab) {
-                ia.settings.updateShowMusicTab(it)
             }
             RowDivider()
             SwitchRow("底部 TVBox 入口", Icons.Filled.Tv, "默认关闭；开启后在底部导航栏（平板侧栏）显示「TVBox」标签", ia.settings.showTVBoxTab) {
@@ -113,8 +104,8 @@ fun SourcesScreen(onBack: () -> Unit) {
                 sub = if (ia.settings.enableCMS) "导入 .idjplugin 插件包、订阅、苹果 CMS 采集站与账号登录" else "导入 .idjplugin 插件包、订阅与账号登录",
             ) { go("plugins") }
         }
-        Group("成人内容（默认隐藏）", footer = "开启后你自行安装的成人插件、采集站、Telegram 频道与漫画插件才会显示；所有结果一律过滤未成年人与非自愿题材。") {
-            SwitchRow("显示成人片源", ProfileIcons.film, "成人插件 / 采集站 / 频道 / 漫画 · 仅限年满 18 周岁", adult) {
+        Group("成人内容（默认隐藏）", footer = "开启后你自行安装的成人插件、采集站与漫画插件才会显示；所有结果一律过滤未成年人与非自愿题材。") {
+            SwitchRow("显示成人片源", ProfileIcons.film, "成人插件 / 采集站 / 漫画 · 仅限年满 18 周岁", adult) {
                 if (it) confirmAdult = true else { ia.cms.adultUnlocked = false; message = "已隐藏成人片源" }
             }
         }
@@ -175,7 +166,7 @@ fun SourcesScreen(onBack: () -> Unit) {
             }
         }
         Group("全局弹幕偏好") {
-            SwitchRow("默认开启弹幕", ProfileIcons.telegram, "进入播放器时默认展示弹幕流", danmakuOn) {
+            SwitchRow("默认开启弹幕", ProfileIcons.send, "进入播放器时默认展示弹幕流", danmakuOn) {
                 danmakuOn = it
                 PlayerPrefs.setDanmaku(ctx, it)
             }

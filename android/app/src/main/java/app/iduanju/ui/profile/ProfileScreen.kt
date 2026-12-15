@@ -58,8 +58,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
     val loginPlugins by remember {
         derivedStateOf {
             val adult = ia.cms.adultUnlocked
-            // Music plugin logins live inside 「听歌 / 音乐与音源设置」, not stacked on the Profile header.
-            ia.plugins.visible(adult).filter { it.type != "music" && ia.plugins.manifest(it.id)?.login == true }
+            ia.plugins.visible(adult).filter { ia.plugins.manifest(it.id)?.login == true }
         }
     }
     LaunchedEffect(loginPlugins.map { it.id }) {
@@ -71,7 +70,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
     }
 
     val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-    val inset = rootBottomInset() + if (ia.musicPlayer.shouldShowGlobalMiniBar) 110.dp else 38.dp
+    val inset = rootBottomInset() + 38.dp
     val expanded = LocalLayoutMetrics.current.tier == SizeTier.Expanded
     val accountBlock: @Composable () -> Unit = {
         if (loginPlugins.isEmpty()) {
@@ -101,7 +100,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    // 下方原有入口（剧星榜/Telegram/漫画/小说/音乐/下载管理/WebDAV/备份）保留在「我的」页继续滚动显示。
+    // 下方原有入口（漫画/小说/下载管理/备份）保留在「我的」页继续滚动显示。
     val extra: @Composable () -> Unit = { ProfileExtraGroups(notify) }
     Box(Modifier.fillMaxSize().background(if (c.dark) c.bg else Color(0xFFF2F2F7)).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.widthIn(max = if (expanded) 1200.dp else 600.dp).fillMaxSize()) {
@@ -130,12 +129,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
         PluginLoginDialog(
             pluginId = pid,
             onDismiss = { loginPluginId = null },
-            onLoggedIn = { name ->
-                notify("已登录：$name")
-                if (ia.plugins.manifest(pid)?.type == app.iduanju.core.plugin.PluginType.music) {
-                    scope.launch { ia.musicStore.syncCloudPlaylists() }
-                }
-            },
+            onLoggedIn = { name -> notify("已登录：$name") },
         )
     }
 

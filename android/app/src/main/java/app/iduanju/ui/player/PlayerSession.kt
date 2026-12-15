@@ -344,12 +344,7 @@ class PlayerSession internal constructor(
 
     internal fun start() {
         current = this
-        app.iduanju.music.AppAudioArbiter.videoHooks = object : app.iduanju.music.AppAudioArbiter.VideoHooks {
-            override fun pauseForMusicTakeover() {
-                player.playWhenReady = false
-            }
-        }
-        app.iduanju.music.AppAudioArbiter.claim(app.iduanju.music.AppAudioArbiter.Owner.VIDEO)
+        app.iduanju.data.AppAudioArbiter.claim(app.iduanju.data.AppAudioArbiter.Owner.VIDEO)
         player.addListener(listener)
         if (!queued) loadDetail()
         pollJob = scope.launch { poll() }
@@ -371,7 +366,7 @@ class PlayerSession internal constructor(
             current = null
             CencStore.focus(null)
             EpisodeCache.abandon(null)
-            app.iduanju.music.AppAudioArbiter.release(app.iduanju.music.AppAudioArbiter.Owner.VIDEO)
+            app.iduanju.data.AppAudioArbiter.release(app.iduanju.data.AppAudioArbiter.Owner.VIDEO)
         }
         if (!queued) player.release()
     }

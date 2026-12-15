@@ -187,9 +187,8 @@ internal fun TextAction(text: String, enabled: Boolean = true, onClick: () -> Un
 
 internal object ProfileIcons {
     val history = Icons.Outlined.History
-    val star = Icons.Outlined.StarOutline
     val heart = Icons.Outlined.FavoriteBorder
-    val telegram = Icons.Outlined.Send
+    val send = Icons.Outlined.Send
     val manga = Icons.AutoMirrored.Outlined.MenuBook
     val download = Icons.Outlined.Download
     val sources = Icons.Outlined.Layers
@@ -211,7 +210,6 @@ internal object ProfileIcons {
     val server = Icons.Outlined.Dns
     val adblock = Icons.Outlined.Block
     val device = Icons.Outlined.PhoneAndroid
-    val cloud = Icons.Outlined.CloudSync
     val backup = Icons.Outlined.Backup
     val restore = Icons.Outlined.SettingsBackupRestore
 }
