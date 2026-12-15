@@ -403,35 +403,14 @@ internal fun ProfileExtraGroups(notify: (String) -> Unit) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        GroupItem("发现与追踪") {
-            LinkRow("剧星榜", ProfileIcons.star) { go("actorRank") }
-        }
         GroupItem("内容") {
-            LinkRow("Telegram 频道", ProfileIcons.telegram, trailing = "${ia.tg.visible(ia.cms.adultUnlocked).size} 个") { go("home/channels") }
-            RowDivider()
             LinkRow("漫画", ProfileIcons.manga, trailing = ia.manga.favorites.size.takeIf { it > 0 }?.let { "收藏 $it" }) { go("home/manga") }
             RowDivider()
             LinkRow("小说", ProfileIcons.manga, sub = "TXT、阅读书源、搜索与发现") { go("novel") }
             RowDivider()
-            val loggedMusic = ia.musicStore.sourcePrefs.count { !it.customCookie.isNullOrBlank() }
-            val totalMusicSrc = ia.musicStore.enabledOnlineSources.size + ia.musicStore.nasConfigs.size
-            LinkRow(
-                "音乐与音源设置",
-                Icons.Filled.MusicNote,
-                sub = "账号登录、音源优先级、个人 NAS 与缓存",
-                trailing = if (loggedMusic > 0) "已登 $loggedMusic · $totalMusicSrc 源" else "$totalMusicSrc 源",
-            ) { go("music/settings") }
-            RowDivider()
             LinkRow("下载管理", ProfileIcons.download) { go("downloads") }
         }
         GroupItem("数据备份与迁移") {
-            LinkRow(
-                "WebDAV 多端同步",
-                ProfileIcons.cloud,
-                trailing = ia.webdav.statusBadge ?: "未配置",
-                sub = "iOS / Android 双向合并进度、收藏与已装插件",
-            ) { go("webdav") }
-            RowDivider()
             LinkRow(
                 if (backupBusy) "正在处理备份…" else "导出完整备份（.idjbackup）",
                 ProfileIcons.backup,
