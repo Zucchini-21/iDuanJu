@@ -28,8 +28,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install matching Android SDK tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Restore fixed QA signing key
         shell: bash
         env:
