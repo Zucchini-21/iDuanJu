@@ -92,7 +92,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             ProfileRow("功能管理", Icons.Outlined.DashboardCustomize, null, onOpenFeatureManagement)
         }
         Spacer(Modifier.height(20.dp))
-        Text(message ?: "i短剧 · QA8   $ver", color = if (message != null) c.accent else c.secondary,
+        Text(message ?: "i短剧 · QA13   $ver", color = if (message != null) c.accent else c.secondary,
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
@@ -109,6 +109,8 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
                 if (!expanded) {
                     item("manage") { Column { manage() } }
                 }
+                // 内容不足一屏时也保留可滑动的余量，避免页面像被钉住。
+                item("scrollSlack") { Spacer(Modifier.height(180.dp)) }
             }
             if (expanded) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 24.dp, bottom = inset),

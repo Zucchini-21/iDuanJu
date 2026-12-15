@@ -471,9 +471,7 @@ fun RootScreen(initialRoute: String? = null) {
                             enter = Motion.riseEnter(reduceMotion),
                             exit = Motion.riseExit(reduceMotion),
                         ) {
-                            if (route == "profile") {
-                                app.iduanju.ui.profile.ProfileDock { destination -> navigate(destination) }
-                            } else SwipeableGlassTabBar(
+                            SwipeableGlassTabBar(
                                 selected = tab,
                                 items = navItems,
                                 onSelect = onSelectTab,
