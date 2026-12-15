@@ -156,9 +156,6 @@ internal fun FeedPage(source: HomeSource, onOpen: (String) -> Unit) {
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = rootBottomInset() + 16.dp)) {
             if (subs.size > 1) item("tabs", "tabs") { subTabs(Modifier.padding(horizontal = metrics.pagePadding).padding(bottom = 16.dp)) }
             item("hero", "hero") { FeedHero(boards.firstOrNull(), onOpen) }
-            if (source == HomeSource.hongguo && watching.isNotEmpty()) item("watching", "watching") {
-                Box(Modifier.padding(top = 24.dp)) { ContinueRow(watching, onOpen) }
-            }
             itemsIndexed(boards, key = { _, b -> b.id }, contentType = { _, _ -> "shelf" }) { n, b -> BoardShelf(b, n == 0, onOpen) }
         }
     }
@@ -253,9 +250,6 @@ internal fun PluginEditorialPage(p: PluginStore.Installed, isPrimary: Boolean, o
         LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = rootBottomInset() + 16.dp)) {
             if (tabs.size > 1) item("tabs", "tabs") { subTabs(Modifier.padding(horizontal = metrics.pagePadding).padding(bottom = 16.dp)) }
             item("hero", "hero") { FeedHero(boards.firstOrNull(), onOpen) }
-            if (isPrimary && watching.isNotEmpty()) item("watching", "watching") {
-                Box(Modifier.padding(top = 24.dp)) { ContinueRow(watching, onOpen) }
-            }
             itemsIndexed(boards, key = { _, b -> b.id }, contentType = { _, _ -> "shelf" }) { n, b -> BoardShelf(b, n == 0, onOpen) }
         }
     }
@@ -310,9 +304,6 @@ private fun VlogBloggerGridPage(
                             .height(if (metrics.tier == SizeTier.Compact) 178.dp else 204.dp), 22.dp,
                     )
                 }
-            }
-            if (isPrimary && watching.isNotEmpty()) item("watching", "watching") {
-                Box(Modifier.padding(top = 24.dp)) { ContinueRow(watching, onOpen) }
             }
             item("bloggers-heading", "header") {
                 SectionHeader2(board.title, inset = metrics.pagePadding, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))

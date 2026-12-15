@@ -185,12 +185,6 @@ fun FeedGrid(key: String, cats: List<Pair<String, String>>, load: (String, Int) 
                 if (heroVisible) item("hero", full, "hero") {
                     PosterHero(cats.getOrNull(safeSel)?.second ?: "", items.take(5), onOpen, horizontalPadding = 0.dp)
                 }
-                if (isPrimary && safeSel == 0) {
-                    val watching = IdjApp.instance.library.continueWatching.take(10)
-                    if (watching.isNotEmpty()) item("watching", full, "watching") {
-                        Box(Modifier.padding(vertical = 6.dp)) { ContinueRow(watching, onOpen) }
-                    }
-                }
                 items(gridItems, key = { it.seriesId }, contentType = { "poster" }) { HomePosterCard(it, onOpen) }
                 if (items.isEmpty()) {
                     val v = verify
