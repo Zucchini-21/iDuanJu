@@ -43,7 +43,7 @@ object PluginNovelOut {
         val raw = PluginOut.url(o.opt("cover"))
         if (raw.isEmpty()) return ""
         val host = runCatching { java.net.URI(raw).host }.getOrNull() ?: return ""
-        if (NetGuard.isIPLiteral(host)) return ""
+        if (NetGuard.resolvesToBlocked(host)) return ""
         val headers = PluginOut.headers(o.opt("coverHeaders"))
         val transform = transformOf(o.opt("coverTransform"))
         return PluginMedia.ref(pluginId, raw, headers, transform)
@@ -197,7 +197,7 @@ data class PluginNovelContent(
                     }
                     if (url.isEmpty()) continue
                     val host = runCatching { java.net.URI(url).host }.getOrNull() ?: continue
-                    if (NetGuard.isIPLiteral(host)) continue
+                    if (NetGuard.resolvesToBlocked(host)) continue
                     val hdrs = if (row is JSONObject) common + PluginOut.headers(row.opt("headers")) else common
                     val transform = if (row is JSONObject) transformOf(row.opt("transform")) else null
                     images += PluginMedia.ref(pluginId, url, hdrs, transform)
@@ -407,7 +407,7 @@ class PluginNovel(private val inst: PluginInstance) {
         )
     }
 
-    /** 有声书 / AI 音色：`audioPlay` 返回可播放地址 + 允许的请求头（URL 须为公网 HTTPS 且在插件媒体白名单内）。 */
+    /** 有声书 / AI 音色：`audioPlay` 返回可播放地址 + 允许的请求头（URL 须为公网 HTTP(S) 且在插件媒体白名单内）。 */
     fun audio(bookId: String, chapterId: String, toneId: String? = null): PluginNovelAudio {
         if (!supports("audioPlay")) throw ProviderException.upstream("这个插件没有声明听书能力")
         val arg = JSONObject().put("bookId", bookId).put("chapterId", chapterId)
@@ -417,12 +417,11 @@ class PluginNovel(private val inst: PluginInstance) {
         if (url.isEmpty()) throw ProviderException.upstream("插件没有返回音频地址")
         val parsed = runCatching { java.net.URI(url) }.getOrNull()
         val host = parsed?.host
-        if (parsed == null || host.isNullOrBlank() || parsed.scheme != "https" ||
-            parsed.rawUserInfo != null || (parsed.port != -1 && parsed.port != 443) ||
-            NetGuard.isIPLiteral(host) || !inst.host.allowsMedia(host) ||
+        if (parsed == null || host.isNullOrBlank() || (parsed.scheme != "https" && parsed.scheme != "http") ||
+            !inst.host.allowsMedia(host) ||
             (inst.host.fixture == null && NetGuard.resolvesToBlocked(host))
         ) {
-            throw ProviderException.upstream("音频地址不在插件白名单或不是安全的公网 HTTPS 地址")
+            throw ProviderException.upstream("音频地址不在插件白名单或不是安全的公网 HTTP(S) 地址")
         }
         val tones = PluginOut.objs(o.opt("tones"), 50).mapNotNull { t ->
             val id = PluginOut.s(t.opt("id"), 100); val name = PluginOut.s(t.opt("name"), 40)

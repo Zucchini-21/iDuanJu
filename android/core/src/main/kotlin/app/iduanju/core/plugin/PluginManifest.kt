@@ -196,7 +196,11 @@ data class DomainRule(val suffix: String, val wildcard: Boolean) {
         )
         fun parse(raw: String): DomainRule? {
             val s = raw.lowercase().trim(); val wild = s.startsWith("*."); val d = if (wild) s.drop(2) else s
-            if (!re.matches(d) || d.none { it.isLetter() }) return null
+            if (!wild && Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(d)) return DomainRule(d, false)
+            if (!re.matches(d) || d.none { it.isLetter() }) {
+                // QA 版放行顶级通配：*.cn / *.com 等（裸 cn 仍不允许）
+                if (!(wild && d.matches(Regex("^[a-z]{2,}$")))) return null
+            }
             return DomainRule(d, wild)
         }
         fun suggestedWildcard(rawHost: String): String? {

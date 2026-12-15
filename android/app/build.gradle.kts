@@ -26,6 +26,12 @@ android {
         targetSdk = 35
         versionCode = 132
         versionName = "1.0.32-android"
+        // Never offer official-package updates to either isolated QA package.
+        buildConfigField(
+            "boolean",
+            "IDJ_ISOLATED_QA",
+            (providers.gradleProperty("idjIsolatedQa").orNull in listOf("true", "mac")).toString(),
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Chaquopy requires an explicit ABI list (each one costs about 17 MB): ARM by default, emulators with
         // -Pidj.abis=arm64-v8a,armeabi-v7a,x86_64. Without Python every ABI of the native dependencies is packaged.
@@ -53,6 +59,19 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (hasDistributionKeystore) "distribution" else "debug")
+            when (providers.gradleProperty("idjIsolatedQa").orNull) {
+                "true" -> {
+                    // Fail closed: a QA upgrade must use the fixed CI key, never a debug/local fallback.
+                    require(!envKeystore.isNullOrBlank() && file(envKeystore).isFile) {
+                        "Isolated release QA requires ANDROID_KEYSTORE_PATH pointing to the fixed QA keystore"
+                    }
+                    require(!System.getenv("ANDROID_KEYSTORE_PASSWORD").isNullOrBlank()) {
+                        "Isolated release QA requires ANDROID_KEYSTORE_PASSWORD"
+                    }
+                    applicationIdSuffix = ".legadoport"
+                }
+                "mac" -> applicationIdSuffix = ".legadoportmac"
+            }
         }
         debug {
             // Opt-in parallel QA install; never re-sign/uninstall or overwrite the owner's existing app.

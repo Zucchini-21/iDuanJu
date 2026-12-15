@@ -238,6 +238,17 @@ internal fun PluginEditorialPage(p: PluginStore.Installed, isPrimary: Boolean, o
     }
 
     val boards = (active as PluginSubTab.Group).boards
+    // Only the Vlog bloggers category uses a paged home grid. Do not change 栏目,
+    // other categories/plugins, or a future mixed group containing extra boards.
+    val bloggerBoard = boards.singleOrNull()?.takeIf {
+        isVlogBloggerGridBoard(p.id, it.catId)
+    }
+    if (bloggerBoard != null) {
+        VlogBloggerGridPage(p, bloggerBoard, list, isPrimary, onOpen) { m ->
+            if (tabs.size > 1) subTabs(m)
+        }
+        return
+    }
     LaunchedEffect(p.id, active.id, HomeCacheRevision.value) { boards.firstOrNull()?.let { BoardCache.load(it) } }
     val metrics = LocalLayoutMetrics.current
     val library = IdjApp.instance.library
@@ -257,6 +268,101 @@ internal fun PluginEditorialPage(p: PluginStore.Installed, isPrimary: Boolean, o
                 Box(Modifier.padding(top = 24.dp)) { ContinueRow(watching, onOpen) }
             }
             itemsIndexed(boards, key = { _, b -> b.id }, contentType = { _, _ -> "shelf" }) { n, b -> BoardShelf(b, n == 0, onOpen) }
+        }
+    }
+}
+
+/** A single vertical list owns tabs, the native hero, and fixed three-cell rows.
+ * First-page cache cannot seed this feed: it has no hasMore/cursor metadata.
+ */
+@Composable
+private fun VlogBloggerGridPage(
+    p: PluginStore.Installed,
+    board: BoardSpec.Plugin,
+    list: LazyListState,
+    isPrimary: Boolean,
+    onOpen: (String) -> Unit,
+    subTabs: @Composable (Modifier) -> Unit,
+) {
+    val state: VlogBloggerGridState = viewModel(key = "vlog-bloggers:${board.id}:${p.version}")
+    val revision = HomeCacheRevision.value
+    LaunchedEffect(state, board.id, revision) { state.ensureLoaded(board, revision) }
+    val entries = state.items
+    // Deduplicate in the feed before splitting once; never drop five from each page.
+    val picks = remember(entries) { state.heroItems }
+    val rows = remember(entries) { state.gridRows }
+    val metrics = LocalLayoutMetrics.current
+    val library = IdjApp.instance.library
+    val watching by remember { derivedStateOf { library.continueWatching.take(10) } }
+    val c = IdjThemeColors
+    val gap = if (metrics.tier == SizeTier.Compact) 10.dp else 14.dp
+
+    LaunchedEffect(state, board.id, list) {
+        snapshotFlow {
+            val layout = list.layoutInfo
+            val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            state.page > 1 && state.hasMore && state.autoLoadMore && !state.loading &&
+                state.error == null && layout.totalItemsCount > 0 && last >= layout.totalItemsCount - 2
+        }.collect { nearEnd -> if (nearEnd) state.loadMore(board) }
+    }
+    GlassPullToRefresh(state.refreshing, { state.refresh(board) }, Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("home.vlog.bloggers.grid"), list,
+            PaddingValues(bottom = rootBottomInset() + 16.dp),
+        ) {
+            item("tabs", "tabs") {
+                subTabs(Modifier.padding(horizontal = metrics.pagePadding).padding(bottom = 16.dp))
+            }
+            item("hero", "hero") {
+                when {
+                    picks.isNotEmpty() -> PosterHero(board.title, picks, onOpen)
+                    state.loading -> SkeletonBlock(
+                        Modifier.padding(horizontal = metrics.pagePadding).fillMaxWidth()
+                            .height(if (metrics.tier == SizeTier.Compact) 178.dp else 204.dp), 22.dp,
+                    )
+                }
+            }
+            if (isPrimary && watching.isNotEmpty()) item("watching", "watching") {
+                Box(Modifier.padding(top = 24.dp)) { ContinueRow(watching, onOpen) }
+            }
+            item("bloggers-heading", "header") {
+                SectionHeader2(board.title, inset = metrics.pagePadding, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
+            }
+            if (entries.isEmpty() && state.loading) {
+                items(2, key = { "bloggers-skeleton-$it" }, contentType = { "skeleton" }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = metrics.pagePadding).padding(bottom = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        repeat(VLOG_BLOGGER_COLUMNS) { PosterSkeleton(Modifier.weight(1f)) }
+                    }
+                }
+            }
+            items(rows, key = { "bloggers-row:${it.first().seriesId}" }, contentType = { "bloggers-row" }) { row ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = metrics.pagePadding).padding(bottom = 18.dp)
+                        .testTag("home.vlog.bloggers.row:${row.first().seriesId}"),
+                    horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top,
+                ) {
+                    row.forEach { s ->
+                        // HGSeries.seriesId is already the host's encoded plugin openId.
+                        app.iduanju.ui.category.PosterCell(s, null, homeShelfMeta(s), onOpen,
+                            Modifier.weight(1f).testTag("home.vlog.bloggers.card:${s.seriesId}"))
+                    }
+                    // Last incomplete row keeps the same three-column geometry.
+                    repeat(VLOG_BLOGGER_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            item("bloggers-footer", "footer") {
+                Box(Modifier.fillMaxWidth().padding(horizontal = metrics.pagePadding, vertical = 12.dp)
+                    .testTag("home.vlog.bloggers.footer"), contentAlignment = Alignment.Center) {
+                    when {
+                        state.loading && entries.isNotEmpty() -> GlassSpinner(size = 24.dp)
+                        state.error != null -> ErrorState("加载失败", note = state.error) { state.retry(board) }
+                        entries.isEmpty() && !state.loading -> EmptyState("暂无博主")
+                        !state.hasMore -> Text("没有更多了", color = c.tertiary, fontSize = 12.sp)
+                        !state.loading -> GlassTextButton("加载更多", color = c.secondary, fontSize = 13.sp) { state.loadMore(board) }
+                    }
+                }
+            }
         }
     }
 }

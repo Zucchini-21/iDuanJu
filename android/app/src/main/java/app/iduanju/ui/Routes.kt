@@ -15,4 +15,7 @@ object Routes {
 
     /** 继续观看: straight into the player at the recorded episode (live: the last channel). */
     fun resume(p: WatchProgress): String = player(p.seriesId, p.episodeNumber)
+
+    /** 我的 → 功能管理. */
+    const val FEATURE_MANAGE: String = "featureManage"
 }

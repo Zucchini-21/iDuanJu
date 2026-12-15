@@ -49,43 +49,14 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.media3.common.Player
 import app.iduanju.core.hongguo.HGEpisode
 import app.iduanju.core.hongguo.HGSeriesDetail
-import app.iduanju.core.novel.LegadoMedia
-import app.iduanju.core.util.NetGuard
 import app.iduanju.ui.components.*
 import app.iduanju.ui.player.PlayerScreen
 import app.iduanju.ui.player.VideoQueueSession
 import app.iduanju.ui.theme.IdjThemeColors
 import coil.compose.AsyncImage
-import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.net.SocketAddress
-import javax.net.SocketFactory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-
-/** Defense before TCP connect (network interceptors run after connect, and IP literals may skip Dns). */
-internal class GuardedMediaSocketFactory:SocketFactory(){
- override fun createSocket():Socket=object:Socket(){
-  override fun connect(endpoint:SocketAddress?,timeout:Int){
-   val target=endpoint as? InetSocketAddress
-   if(target?.address==null || target.port !in listOf(80,443) || NetGuard.isBlockedIP(target.address.hostAddress.orEmpty()))throw IOException("媒体连接拒绝内网地址或非标准端口")
-   super.connect(endpoint,timeout)
-  }
- }
- override fun createSocket(host:String,port:Int):Socket=createSocket().apply{connect(InetSocketAddress(host,port))}
- override fun createSocket(host:String,port:Int,local:InetAddress,localPort:Int):Socket=createSocket().apply{bind(InetSocketAddress(local,localPort));connect(InetSocketAddress(host,port))}
- override fun createSocket(host:InetAddress,port:Int):Socket=createSocket().apply{connect(InetSocketAddress(host,port))}
- override fun createSocket(host:InetAddress,port:Int,local:InetAddress,localPort:Int):Socket=createSocket().apply{bind(InetSocketAddress(local,localPort));connect(InetSocketAddress(host,port))}
-}
-
-/** Validate each request, not just DNS lookup: OkHttp may bypass Dns for IP-literal redirects. */
-internal fun guardedMediaRequest(req:okhttp3.Request,origin:String):okhttp3.Request {
- LegadoMedia.checkedURL(req.url.toString())
- return if(LegadoMedia.sameOrigin(req.url.toString(),origin))req else req.newBuilder().removeHeader("Authorization").removeHeader("Cookie").build()
-}
 
 @Composable
 fun NovelMediaPlayer(state: NovelPlayback.State, onClose: () -> Unit) {

@@ -28,8 +28,8 @@ class PluginImageFetcher(private val ref: String, private val options: Options) 
         val store = IdjApp.instance.plugins
         var policy = store.mediaPolicy(r.plugin) ?: error("插件未启用")
         suspend fun check(u: okhttp3.HttpUrl) {
-            if ((u.scheme != "https" && u.scheme != "http") ||
-                u.encodedUsername.isNotEmpty() || u.encodedPassword.isNotEmpty() || NetGuard.isIPLiteral(u.host)) {
+            // A declared host must not bypass the local-address check or reach consent first.
+            if ((u.scheme != "https" && u.scheme != "http") || NetGuard.resolvesToBlocked(u.host)) {
                 error("图片域名未授权：${u.host}")
             }
             if (!policy.allows(u.host)) {

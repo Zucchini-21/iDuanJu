@@ -80,6 +80,8 @@ object NovelPlayback {
 
     // A paused progressive download leaves its HTTP/2 stream open, and the unread data can use up the connection's
     // flow-control window: a seek's range request multiplexed onto that connection then waits until it times out.
+    // Legado-only queue: idj1 audioPlay is loaded separately by PluginNovelAudioState via
+    // pluginAudioHttpClient. Do not apply its QA port/userinfo relaxation to this client.
     private val guarded by lazy {
         OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1)).socketFactory(GuardedMediaSocketFactory()).dns(object : Dns {
             override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).also { addresses ->

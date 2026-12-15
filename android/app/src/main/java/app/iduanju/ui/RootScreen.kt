@@ -389,7 +389,13 @@ fun RootScreen(initialRoute: String? = null) {
                                     )
                                 }
                             }
-                        composable("profile") { ProfileScreen(onOpenDetail = { nav.navigate(Routes.detail(it)) }) }
+                        composable("profile") {
+                            ProfileScreen(
+                                onOpenDetail = { nav.navigate(Routes.detail(it)) },
+                                onOpenFeatureManagement = { nav.navigate(Routes.FEATURE_MANAGE) },
+                            )
+                        }
+                        composable(Routes.FEATURE_MANAGE) { app.iduanju.ui.profile.FeatureManagementScreen(onBack = { nav.popBackStack() }) }
                         composable("tg/tdlib") {
                             app.iduanju.tg.TDLibSettingsScreen(
                                 onBack = { nav.popBackStack() },
@@ -613,7 +619,13 @@ fun RootScreen(initialRoute: String? = null) {
                             enter = Motion.riseEnter(reduceMotion),
                             exit = Motion.riseExit(reduceMotion),
                         ) {
-                            SwipeableGlassTabBar(
+                            if (route == "profile") {
+                                app.iduanju.ui.profile.ProfileDock { destination ->
+                                    if (destination == "tvbox" && !showTVBoxTab) {
+                                        nav.navigate("tvbox") { launchSingleTop = true }
+                                    } else navigate(destination)
+                                }
+                            } else SwipeableGlassTabBar(
                                 selected = tab,
                                 items = navItems,
                                 onSelect = onSelectTab,

@@ -1,0 +1,152 @@
+name: build-search-apk
+
+# Manual QA build: slim 「我的」 page + 「功能管理」 page.
+# Release variant on purpose: a debuggable (debug) build trips ART's strict class verifier
+# on Android 15+/17 ("Verifier rejected class ... NovelScreenKt"), so the novel page crashes.
+# Package id stays isolated (.legadoport) so it installs next to the official app.
+# Signed with the fixed QA key kept in the repository secrets
+# (QA_KEYSTORE_B64 / QA_KEYSTORE_PASSWORD) so later QA APKs install over earlier ones.
+# Update checks are compiled out in this build (BuildConfig.IDJ_ISOLATED_QA).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Android QA APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install matching Android SDK tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Restore fixed QA signing key
+        shell: bash
+        env:
+          QA_KEYSTORE_B64: ${{ secrets.QA_KEYSTORE_B64 }}
+          QA_KEYSTORE_PASSWORD: ${{ secrets.QA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${QA_KEYSTORE_B64:-}" ] || [ -z "${QA_KEYSTORE_PASSWORD:-}" ]; then
+            echo "::error::Both QA_KEYSTORE_B64 and QA_KEYSTORE_PASSWORD secrets are required."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/qa-sign"
+          printf '%s' "$QA_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/qa-sign/iduanju-qa.jks"
+          test -s "$RUNNER_TEMP/qa-sign/iduanju-qa.jks"
+      - name: Run QA regression tests (public-network policy and home grid)
+        working-directory: android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/qa-sign/iduanju-qa.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.QA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          # PluginHostTest requires private local-plugins fixtures absent from a clean checkout.
+          ./gradlew :core:test \
+            --tests app.iduanju.core.plugin.DomainRuleQaTest \
+            --tests app.iduanju.core.plugin.PluginPublicNetworkTest \
+            --tests app.iduanju.core.plugin.PluginPublicMediaTest \
+            --tests app.iduanju.core.plugin.PluginNovelTest \
+            --tests app.iduanju.core.plugin.PluginHostTest.domainPolicy \
+            --tests app.iduanju.core.plugin.PluginHostTest.credentialURLsAndHeaderInjectionAreRejected \
+            --tests app.iduanju.core.plugin.PluginHostTest.httpRedirectGuardAndSecrets \
+            --tests app.iduanju.core.plugin.PluginHostTest.detailBlocksAndIsHomeCategoryParsedWithDomainGuard \
+            --tests app.iduanju.core.plugin.PluginHostTest.dynamicDomainPermissionHookUpdatesPolicyWithoutPassivePrompt \
+            --stacktrace
+          # Includes all checked-in home tests, including the blogger-grid regression class.
+          ./gradlew :app:testReleaseUnitTest --tests 'app.iduanju.ui.home.*Test' --tests app.iduanju.novel.PluginMediaNetworkQaTest -Pidj.python=true -PidjIsolatedQa=true -Pidj.abis=arm64-v8a,armeabi-v7a --stacktrace
+      - name: Build isolated release QA APK
+        working-directory: android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/qa-sign/iduanju-qa.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.QA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            ./gradlew :app:assembleRelease -x lintVitalRelease -Pidj.python=true -PidjIsolatedQa=true -Pidj.abis=arm64-v8a,armeabi-v7a --stacktrace && exit 0
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 20))
+          done
+      - name: Verify APK signatures, identity, ARM ABIs and Python
+        shell: bash
+        env:
+          EXPECTED_QA_CERT_SHA256: 0F712C550FA3245CA8506ABFC4AB50FFA03BCFB40BD10AD3490E1D80ECB1FDEB
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$tools/apksigner"
+          shopt -s nullglob
+          apks=(android/app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No release APK was produced"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$apk.signature.txt"
+            "$tools/aapt2" dump badging "$apk" > "$apk.badging.txt"
+            python - "$apk" <<'PY'
+          import hashlib, os, pathlib, re, sys, zipfile
+          apk = pathlib.Path(sys.argv[1])
+          report = pathlib.Path(str(apk) + '.signature.txt').read_text()
+          digests = re.findall(r'^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$', report, re.M)
+          expected = os.environ['EXPECTED_QA_CERT_SHA256']
+          if len(digests) != 1 or digests[0].replace(':', '').upper() != expected:
+              raise SystemExit('APK signer certificate does not match the fixed QA5 certificate')
+          badging = pathlib.Path(str(apk) + '.badging.txt').read_text()
+          if not re.search(r"^package: name='app\.iduanju\.legadoport' versionCode='132' versionName='1\.0\.32-android'", badging, re.M):
+              raise SystemExit('Unexpected QA package/version; QA5 upgrade identity must be preserved')
+          with zipfile.ZipFile(apk) as z:
+              if z.testzip() is not None:
+                  raise SystemExit('APK ZIP integrity check failed')
+              names = z.namelist()
+              abis = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}
+              if abis != {'arm64-v8a', 'armeabi-v7a'}:
+                  raise SystemExit(f'Unexpected native ABIs: {sorted(abis)}')
+              for abi in sorted(abis):
+                  if not any(n.startswith(f'lib/{abi}/libpython') and n.endswith('.so') for n in names):
+                      raise SystemExit(f'Missing embedded Python interpreter for {abi}')
+              if not any(n.startswith('assets/chaquopy/') for n in names):
+                  raise SystemExit('Missing Chaquopy Python assets')
+          digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+          pathlib.Path(str(apk) + '.sha256').write_text(f'{digest}  {apk.name}\n')
+          print(f'Verified {apk.name}: QA5 certificate, v1.0.32 (132), ARM64 + ARMv7, Python; SHA-256 {digest}')
+          PY
+          done
+      - name: Upload QA regression test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa8-regression-reports
+          path: |
+            android/core/build/test-results/test/
+            android/core/build/reports/tests/test/
+            android/app/build/test-results/testReleaseUnitTest/
+            android/app/build/reports/tests/testReleaseUnitTest/
+          if-no-files-found: warn
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/qa-sign"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-search-apk
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/apk/release/*.apk.signature.txt
+            android/app/build/outputs/apk/release/*.apk.badging.txt
+            android/app/build/outputs/apk/release/*.apk.sha256
+          if-no-files-found: error

@@ -2,14 +2,34 @@ package app.iduanju.core.plugin
 
 import app.iduanju.core.novel.NovelChapter
 import app.iduanju.core.novel.NovelHit
+import app.iduanju.core.util.NetGuard
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 
 /** idj1 `type: "novel"` contract mapping (SPEC_ZH §6.6) — pure JSON → model translation, no JS engine. */
 class PluginNovelTest {
     private val pluginId = "com.test.novel"
+    private var previousResolver: ((String) -> List<String>)? = null
+
+    @Before fun installFixtureDns() {
+        previousResolver = NetGuard.resolverOverride
+        NetGuard.resolverOverride = { host ->
+            when {
+                NetGuard.isIPLiteral(host) -> listOf(host.removeSurrounding("[", "]"))
+                host == "cdn.example.com" -> listOf("8.8.8.8")
+                host == "private.novel-fixture.test" -> listOf("192.168.1.2")
+                else -> error("Unexpected DNS lookup in fixture: $host")
+            }
+        }
+    }
+
+    @After fun restoreFixtureDns() {
+        NetGuard.resolverOverride = previousResolver
+    }
 
     @Test fun manifestRequiresNovelCapabilities() {
         fun m(caps: String) = PluginManifest.decode(
@@ -53,6 +73,53 @@ class PluginNovelTest {
         // Non-http covers are dropped instead of being stored as broken refs.
         val noCover = PluginNovelOut.hit(pluginId, JSONObject().put("id", "b3").put("title", "无封面").put("cover", "javascript:alert(1)"))
         assertEquals("", noCover!!.cover)
+    }
+
+    @Test fun publicCoversAndChapterImagesKeepUrlHeadersAndTransforms() {
+        val urls = listOf(
+            "http://user:pass@8.8.8.8:6688/image.jpg",
+            "https://1.1.1.1:9443/image.jpg",
+            "http://cdn.example.com:8080/image.jpg",
+            "http://[2606:4700:4700::1111]:8080/image.jpg",
+        )
+        for (url in urls) {
+            val transform = JSONObject().put("type", "xor").put("key", "fixture")
+            val cover = PluginNovelOut.cover(pluginId, JSONObject().put("cover", url)
+                .put("coverHeaders", JSONObject().put("Referer", "http://8.8.8.8:6688/").put("Authorization", "drop"))
+                .put("coverTransform", transform))
+            val ref = PluginMedia.parse(cover)!!
+            assertEquals(pluginId, ref.plugin)
+            assertEquals(url, ref.url)
+            assertEquals(mapOf("Referer" to "http://8.8.8.8:6688/"), ref.headers)
+            assertEquals("xor", ref.transform!!.getString("type"))
+
+            val content = PluginNovelContent.parse(pluginId, JSONObject()
+                .put("headers", JSONObject().put("User-Agent", "fixture-agent"))
+                .put("images", JSONArray().put(url).put(JSONObject().put("url", url)
+                    .put("headers", JSONObject().put("Referer", "http://8.8.8.8/").put("Cookie", "drop"))
+                    .put("transform", transform))))
+            assertEquals(2, content.images.size)
+            val image = PluginMedia.parse(content.images[1])!!
+            assertEquals(url, image.url)
+            assertEquals(mapOf("User-Agent" to "fixture-agent", "Referer" to "http://8.8.8.8/"), image.headers)
+            assertEquals("xor", image.transform!!.getString("type"))
+        }
+    }
+
+    @Test fun privateCoversAndChapterImagesAreDropped() {
+        val hosts = listOf("127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.1.1",
+            "100.64.0.1", "0.0.0.0", "224.0.0.1", "[::1]", "[fc00::1]", "[fe80::1]",
+            "localhost", "service.local", "private.novel-fixture.test")
+        for (host in hosts) {
+            val url = "http://user:pass@$host:6688/image.jpg"
+            assertEquals(host, "", PluginNovelOut.cover(pluginId, JSONObject().put("cover", url)))
+            assertTrue(host, PluginNovelContent.parse(pluginId, JSONObject()
+                .put("images", JSONArray().put(url).put(JSONObject().put("url", url)))).images.isEmpty())
+        }
+        for (url in listOf("file:///image.jpg", "ftp://8.8.8.8/image.jpg", "http:///image.jpg")) {
+            assertEquals("", PluginNovelOut.cover(pluginId, JSONObject().put("cover", url)))
+            assertTrue(PluginNovelContent.parse(pluginId, JSONObject().put("images", JSONArray().put(url))).images.isEmpty())
+        }
     }
 
     @Test fun chaptersKeepOrderAndFallbackIndices() {

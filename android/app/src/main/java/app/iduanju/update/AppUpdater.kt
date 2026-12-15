@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
+import app.iduanju.BuildConfig
 import app.iduanju.core.plugin.PluginInstallHttp
 import app.iduanju.core.update.AppRelease
 import kotlinx.coroutines.Dispatchers
@@ -68,8 +69,15 @@ class AppUpdater(private val ctx: Context) {
         AppRelease.parseVersion(name) ?: emptyList()
     }
 
+    /**
+     * Isolated QA package (`.legadoport`): the official GitHub releases are a different app, not an update
+     * for this build, so nothing is checked automatically and the manual entry stays silent.
+     */
+    private val isolatedQa: Boolean get() = BuildConfig.IDJ_ISOLATED_QA
+
     /** Launch check: respects [autoCheckEnabled], throttled to [AUTO_INTERVAL_MS], skips ignored tag, silent on failure. */
     suspend fun autoCheck() {
+        if (isolatedQa) return
         val now = System.currentTimeMillis()
         if (!AppRelease.shouldAutoCheck(autoCheckEnabled, sp.getLong(KEY_LAST, 0), now, AUTO_INTERVAL_MS)) return
         val r = runCatching { fetchNewer() }.getOrNull() ?: return
@@ -79,6 +87,7 @@ class AppUpdater(private val ctx: Context) {
 
     /** 我的 → 检查更新: always queries, ignores 忽略此版本, returns a footer message when there is no dialog. */
     suspend fun manualCheck(): String? {
+        if (isolatedQa) return "当前是 QA 隔离版（.legadoport），已关闭官方更新检查，避免装成官方包"
         if (checking) return null
         checking = true
         return try {
@@ -129,7 +138,7 @@ class AppUpdater(private val ctx: Context) {
         throw lastError ?: IllegalStateException("无法连接更新服务器")
     }
 
-    suspend fun fetchReleaseList(): List<AppRelease> = AppRelease.allAndroid(fetchReleasesJson())
+    suspend fun fetchReleaseList(): List<AppRelease> = if (isolatedQa) emptyList() else AppRelease.allAndroid(fetchReleasesJson())
 
     private suspend fun fetchNewer(): AppRelease? =
         AppRelease.newestAndroid(fetchReleasesJson())?.takeIf { AppRelease.compare(it.version, currentVersion) > 0 }
