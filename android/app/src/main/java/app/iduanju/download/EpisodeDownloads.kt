@@ -11,7 +11,6 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -98,7 +97,7 @@ object EpisodeDownloads {
                 app,
                 StandaloneDatabaseProvider(app),
                 cache(app),
-                DefaultDownloaderFactory(DownloadDataSourceFactory(), executor),
+                DownloadDataSourceFactory(),
                 executor,
             )
             dm.maxParallelDownloads = 2

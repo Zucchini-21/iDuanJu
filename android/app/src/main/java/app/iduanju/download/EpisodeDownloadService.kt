@@ -38,25 +38,6 @@ class EpisodeDownloadService : DownloadService(
             notMetRequirements,
         )
 
-    override fun onDownloadChanged(download: Download, finalException: Exception?) {
-        val entry = EpisodeDownloads.entry(download.request.id)
-        val label = entry?.let { "${it.title} 第${it.ep}集" } ?: "剧集"
-        when (download.state) {
-            Download.STATE_COMPLETED -> notificationHelper.buildDownloadCompletedNotification(
-                this, android.R.drawable.stat_sys_download_done, null, "$label 下载完成",
-            ).also { notify(download.request.id.hashCode(), it) }
-            Download.STATE_FAILED -> notificationHelper.buildDownloadFailedNotification(
-                this, android.R.drawable.stat_notify_error, null, "$label 下载失败，可在下载管理里重试",
-            ).also { notify(download.request.id.hashCode(), it) }
-        }
-    }
-
-    private fun notify(id: Int, notification: Notification) {
-        runCatching {
-            (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager).notify(id, notification)
-        }
-    }
-
     companion object {
         private const val CHANNEL_ID = "episode_downloads"
         private const val FOREGROUND_NOTIFICATION_ID = 0x1D0D
