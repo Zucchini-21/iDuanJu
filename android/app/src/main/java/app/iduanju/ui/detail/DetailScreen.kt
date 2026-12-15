@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -365,6 +366,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                         }
                                     }
                                     Heart(activeSid, dd, 48.dp)
+                                    DownloadAllButton(activeSid, dd, eps, 48.dp)
                                     if (canSwitchSource) SwitchSourceButton(48.dp) { switchSourceOpen = true }
                                     ShareButton(dd.title, 48.dp)
                                 }
@@ -967,6 +969,52 @@ private fun ShareButton(title: String, size: Dp) {
     }
 }
 
+
+/** 下载整部：当前线路全部集逐集解析入队（DownloadManager 限 2 集并行），进度在「我的 → 下载管理」。 */
+@Composable
+private fun DownloadAllButton(sid: String, d: HGSeriesDetail, eps: List<HGEpisode>, size: Dp) {
+    if (d.isLive || d.isUpcoming || eps.isEmpty()) return
+    val c = IdjThemeColors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember(sid) { mutableStateOf(false) }
+    Box(
+        Modifier.size(size)
+            .ymControlSurface(CircleShape, floating = false)
+            .pressClick(label = "下载整部") {
+                if (busy) { GlassToast.show("正在逐集解析入队…"); return@pressClick }
+                busy = true
+                GlassToast.show("开始下载整部（共 ${eps.size} 集），进度在「我的 → 下载管理」", long = true)
+                scope.launch {
+                    val r = runCatching {
+                        app.iduanju.download.EpisodeDownloads.enqueueSeries(ctx, sid, d, eps)
+                    }.getOrNull()
+                    busy = false
+                    GlassToast.show(
+                        when {
+                            r == null -> "下载入队失败，请稍后重试"
+                            r.queued == 0 && r.skipped > 0 -> "这部剧已在下载列表里"
+                            r.queued == 0 && r.unsupported > 0 -> "该源暂不支持离线下载"
+                            else -> buildString {
+                                append("已入队 ${r.queued} 集")
+                                if (r.skipped > 0) append("，跳过已下载 ${r.skipped} 集")
+                                if (r.unsupported > 0) append("，${r.unsupported} 集不支持下载")
+                                if (r.failed > 0) append("，${r.failed} 集解析失败")
+                            }
+                        },
+                        long = true,
+                    )
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Outlined.Download, null,
+            Modifier.size(21.dp), tint = if (busy) c.accent else c.text,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TabletPortraitHero(
@@ -1082,6 +1130,7 @@ private fun TabletPortraitHero(
                         }
                     }
                     Heart(sid, d, 50.dp)
+                    DownloadAllButton(sid, d, d.lines.firstOrNull { it.episodes.isNotEmpty() }?.episodes ?: d.episodes, 50.dp)
                     if (canSwitchSource) SwitchSourceButton(50.dp, onClick = onSwitchSource)
                     ShareButton(d.title, 50.dp)
                 }
@@ -1143,6 +1192,7 @@ private fun DetailBody(
                 }
             }
             Heart(sid, d, 48.dp)
+            DownloadAllButton(sid, d, eps, 48.dp)
             if (canSwitchSource) SwitchSourceButton(48.dp, onClick = onSwitchSource)
             ShareButton(d.title, 48.dp)
         }

@@ -3,18 +3,14 @@ package app.iduanju.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.heading
@@ -24,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.iduanju.IdjApp
-import app.iduanju.data.WatchProgress
 import app.iduanju.ui.LocalNavigate
 import app.iduanju.ui.components.*
 import app.iduanju.ui.home.rootBottomInset
@@ -75,7 +70,6 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
         }
     }
 
-    val watching by remember { derivedStateOf { lib.continueWatching.take(10) } }
     val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
     val inset = rootBottomInset() + if (ia.musicPlayer.shouldShowGlobalMiniBar) 110.dp else 38.dp
     val expanded = LocalLayoutMetrics.current.tier == SizeTier.Expanded
@@ -107,9 +101,8 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    val shelf: @Composable () -> Unit = {
-        ContinueShelf(watching, onOpenDetail, { go("library/history") }) { lib.removeProgress(it) }
-    }
+    // 下方原有入口（剧星榜/Telegram/漫画/小说/音乐/下载管理/WebDAV/备份）保留在「我的」页继续滚动显示。
+    val extra: @Composable () -> Unit = { ProfileExtraGroups(notify) }
     Box(Modifier.fillMaxSize().background(if (c.dark) c.bg else Color(0xFFF2F2F7)).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.widthIn(max = if (expanded) 1200.dp else 600.dp).fillMaxSize()) {
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 17.dp, bottom = inset),
@@ -119,15 +112,15 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
                 item("shortcuts") { ProfileShortcuts(go) }
                 item("account") { accountBlock() }
                 if (!expanded) {
-                    if (watching.isNotEmpty()) item("watching") { shelf() }
                     item("manage") { Column { manage() } }
+                    item("extra") { extra() }
                 }
             }
             if (expanded) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 24.dp, bottom = inset),
                     verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                    if (watching.isNotEmpty()) item("watching") { shelf() }
                     item("manage") { Column { manage() } }
+                    item("extra") { extra() }
                 }
             }
         }
@@ -288,52 +281,6 @@ private fun PluginAccountsBlock(
                     }
                 }
             }
-        }
-    }
-}
-
-/** iOS `ContinueRow`: 112×150 covers with the resume label and progress on the poster; long press deletes the record. */
-@Composable
-private fun ContinueShelf(list: List<WatchProgress>, onOpen: (String) -> Unit, onAll: () -> Unit, onRemove: (String) -> Unit) {
-    val c = IdjThemeColors
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("继续观看", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-            Row(Modifier.pressClick(onClick = onAll).heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("全部", color = c.secondary, fontSize = 14.sp)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.secondary, modifier = Modifier.size(17.dp))
-            }
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(list, key = { it.seriesId }, contentType = { "watching" }) { p -> ContinueCover(p, onOpen, onRemove, Modifier.animateItem()) }
-        }
-    }
-}
-
-private val CoverScrim = Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(0.7f))
-
-@Composable
-private fun ContinueCover(p: WatchProgress, onOpen: (String) -> Unit, onRemove: (String) -> Unit, modifier: Modifier) {
-    val c = IdjThemeColors
-    var menu by remember { mutableStateOf(false) }
-    Box(modifier.width(112.dp)) {
-        Column(Modifier.pressLongClick(label = "${p.title}，${p.resumeLabel}", longLabel = "删除观看记录", onLongClick = { menu = true }) { onOpen(p.seriesId) },
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(112.dp, 150.dp).clip(RoundedCornerShape(12.dp)).background(c.glass)) {
-                Icon(ProfileIcons.film, null, tint = c.tertiary, modifier = Modifier.align(Alignment.Center).size(25.dp))
-                AsyncImage(p.cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(CoverScrim))
-                Column(Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(p.resumeLabel, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = .35f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(p.fraction).background(ProfileBlue, CircleShape))
-                    }
-                }
-            }
-            Text(p.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        GlassMenu(menu, { menu = false }) {
-            GlassMenuItem("删除观看记录", icon = Icons.Outlined.Delete, destructive = true) { menu = false; onRemove(p.seriesId) }
         }
     }
 }

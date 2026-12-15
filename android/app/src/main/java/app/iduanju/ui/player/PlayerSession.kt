@@ -426,6 +426,14 @@ class PlayerSession internal constructor(
             catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 android.util.Log.w("IDJ", "Player detail load failed", e)
+                // 断网/源站不可达时，用已下载集拼详情离线播。
+                val offline = app.iduanju.download.EpisodeDownloads.offlineDetail(ctx, seriesId)
+                if (offline != null) {
+                    detail = offline
+                    val at = offline.episodes.indexOfFirst { it.ep == startEp }
+                    moveTo(at.takeIf { it >= 0 } ?: 0)
+                    return@launch
+                }
                 status = ""; canSwitchSource = false
                 error = (e as? app.iduanju.core.util.ProviderException)?.message?.takeIf { it.isNotBlank() } ?: "无法加载节目详情"
             }

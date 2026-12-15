@@ -18,4 +18,7 @@ object Routes {
 
     /** 我的 → 功能管理. */
     const val FEATURE_MANAGE: String = "featureManage"
+
+    /** 我的 → 下载管理. */
+    const val DOWNLOADS: String = "downloads"
 }

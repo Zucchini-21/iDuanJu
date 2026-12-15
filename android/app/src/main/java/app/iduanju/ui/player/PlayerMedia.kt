@@ -240,7 +240,7 @@ internal object PlayerSources {
             .setDefaultRequestProperties(safe.filterKeys { !it.equals("user-agent", true) })
     }
 
-    private fun data(context: Context, headers: Map<String, String>, live: Boolean, lan: Boolean, targetUrl: String? = null): DataSource.Factory {
+    private fun data(context: Context, headers: Map<String, String>, live: Boolean, lan: Boolean, targetUrl: String? = null, cacheKey: String? = null): DataSource.Factory {
         val http = http(headers, lan, targetUrl)
         val local = DefaultDataSource.Factory(context, http)
         return DataSource.Factory {
@@ -248,11 +248,21 @@ internal object PlayerSources {
                 files = { lan || runCatching { File(it.path.orEmpty()).canonicalPath.startsWith(EpisodeCache.folder) }.getOrDefault(false) },
                 local = { local.createDataSource() },
                 http = {
-                    val c = if (live) null else MediaHeadCache.get()
-                    val base = if (c == null) http.createDataSource()
-                    else CacheDataSource.Factory().setCache(c).setCacheWriteDataSinkFactory(null).setUpstreamDataSourceFactory(http)
-                        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR).createDataSource()
-                    RoUdUnwrappingDataSource(base)
+                    if (cacheKey != null) {
+                        // 离线下载：只读下载缓存，命中直接播本地字节；未命中才走网络（不写缓存，避免污染下载完整性）。
+                        CacheDataSource.Factory()
+                            .setCache(app.iduanju.download.EpisodeDownloads.cache(context))
+                            .setCacheWriteDataSinkFactory(null)
+                            .setUpstreamDataSourceFactory(DataSource.Factory { RoUdUnwrappingDataSource(http.createDataSource()) })
+                            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                            .createDataSource()
+                    } else {
+                        val c = if (live) null else MediaHeadCache.get()
+                        val base = if (c == null) http.createDataSource()
+                        else CacheDataSource.Factory().setCache(c).setCacheWriteDataSinkFactory(null).setUpstreamDataSourceFactory(http)
+                            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR).createDataSource()
+                        RoUdUnwrappingDataSource(base)
+                    }
                 },
             )
         }
@@ -271,12 +281,13 @@ internal object PlayerSources {
         val kind = p.kind ?: if (p.hls) MediaKind.Hls else null
         val item = MediaItem.Builder().setUri(uri)
             .apply { kind?.mime?.let { setMimeType(it) } }
+            .apply { p.cacheKey?.let { setCustomCacheKey(it) } }
             .setSubtitleConfigurations(p.subtitles.mapNotNull(::subtitle).mapIndexed { i, s -> if (i == 0) s.buildUpon().setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build() else s })
             .build()
         val extractors = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
-        return DefaultMediaSourceFactory(data(context, p.headers, p.live, p.lan, p.uri), extractors)
+        return DefaultMediaSourceFactory(data(context, p.headers, p.live, p.lan, p.uri, p.cacheKey), extractors)
             .setLoadErrorHandlingPolicy(errorPolicy).createMediaSource(item)
     }
 
@@ -327,7 +338,7 @@ private class RoutingDataSource(private val files: (Uri) -> Boolean, private val
  * Transparently unwraps PNG `roUd`-encapsulated HLS playlists / MPEG-TS segments while keeping zero buffering
  * overhead for all ordinary streams (only activates when the first 8 bytes match PNG magic `\x89PNG\r\n\x1a\n`).
  */
-private class RoUdUnwrappingDataSource(private val upstream: DataSource) : DataSource {
+internal class RoUdUnwrappingDataSource(private val upstream: DataSource) : DataSource {
     private var headBuf: ByteArray? = null
     private var headLen = 0
     private var headPos = 0

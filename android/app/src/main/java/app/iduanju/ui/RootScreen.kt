@@ -396,6 +396,12 @@ fun RootScreen(initialRoute: String? = null) {
                             )
                         }
                         composable(Routes.FEATURE_MANAGE) { app.iduanju.ui.profile.FeatureManagementScreen(onBack = { nav.popBackStack() }) }
+                        composable(Routes.DOWNLOADS) {
+                            app.iduanju.ui.profile.DownloadsScreen(
+                                onBack = { nav.popBackStack() },
+                                onPlay = { sid, ep -> nav.navigate(Routes.player(sid, ep)) },
+                            )
+                        }
                         composable("tg/tdlib") {
                             app.iduanju.tg.TDLibSettingsScreen(
                                 onBack = { nav.popBackStack() },

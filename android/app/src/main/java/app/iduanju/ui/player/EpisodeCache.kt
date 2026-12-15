@@ -36,6 +36,8 @@ data class Playable(
     val sniffed: Boolean = false,
     /** May lead into the local network. */
     val lan: Boolean = true,
+    /** 整部下载的固定缓存键（md5(seriesId|vid)）：离线播放命中本地下载缓存，不依赖签名地址。 */
+    val cacheKey: String? = null,
 )
 
 /**
@@ -97,6 +99,8 @@ object EpisodeCache {
 
     /** Zero-latency lookup: a complete local file, or something opened a moment ago. */
     fun peek(vid: String): Playable? {
+        // 已整部下载完成的集优先离线播（断网也能开，地址过期也不怕）。
+        app.iduanju.download.EpisodeDownloads.completedPlayable(IdjApp.instance, vid)?.let { return it }
         ready[vid]?.let { hit ->
             val p = hit.value
             if (p.uri.startsWith("/") && !p.hls) {
