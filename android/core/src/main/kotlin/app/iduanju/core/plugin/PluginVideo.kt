@@ -459,7 +459,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             log: (String) -> Unit = {},
             onCheckHost: ((String) -> Boolean)? = null,
         ): List<HGDetailBlock> {
-            val list = PluginOut.objs(raw, 80)
+            val list = PluginOut.objs(raw, 1000)
             if (list.isEmpty()) return emptyList()
             fun transformOfObj(v: Any?): JSONObject? {
                 val o = v as? JSONObject ?: return null
