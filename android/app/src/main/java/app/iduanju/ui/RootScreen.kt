@@ -626,11 +626,7 @@ fun RootScreen(initialRoute: String? = null) {
                             exit = Motion.riseExit(reduceMotion),
                         ) {
                             if (route == "profile") {
-                                app.iduanju.ui.profile.ProfileDock { destination ->
-                                    if (destination == "tvbox" && !showTVBoxTab) {
-                                        nav.navigate("tvbox") { launchSingleTop = true }
-                                    } else navigate(destination)
-                                }
+                                app.iduanju.ui.profile.ProfileDock { destination -> navigate(destination) }
                             } else SwipeableGlassTabBar(
                                 selected = tab,
                                 items = navItems,

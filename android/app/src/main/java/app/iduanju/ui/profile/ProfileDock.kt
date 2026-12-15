@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,9 +32,8 @@ internal fun ProfileDock(navigate: (String) -> Unit) {
     val c = IdjThemeColors
     val entries = remember { listOf(
         Triple("首页", Icons.Filled.Home, "home"),
-        Triple("发现", Icons.Filled.Explore, "category"),
-        Triple("点播", Icons.Filled.SmartDisplay, "tvbox"),
-        Triple("收藏", Icons.Filled.Favorite, "library/favorites"),
+        Triple("找剧", Icons.Filled.Explore, "category"),
+        Triple("小说", Icons.Filled.MenuBook, "novel"),
         Triple("我的", Icons.Filled.Person, "profile"),
     ) }
     Row(Modifier.widthIn(max = 528.dp).fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 7.dp)

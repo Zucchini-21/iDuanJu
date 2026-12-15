@@ -570,5 +570,5 @@ fun posterBadge(total: Int, updated: Int = 0): String = when {
     else -> ""
 }
 
-val PosterShape = RoundedCornerShape(10.dp)
-val CardShape = RoundedCornerShape(16.dp)
+val PosterShape = RoundedCornerShape(12.dp)
+val CardShape = RoundedCornerShape(20.dp)

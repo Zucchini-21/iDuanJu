@@ -172,7 +172,7 @@ private fun ProfileShortcuts(go: (String) -> Unit) {
         Triple("片源管理", ProfileIcons.server, "sources"),
         Triple("插件", ProfileIcons.plugin, "plugins"),
         Triple("收藏", ProfileIcons.heart, "library/favorites"),
-        Triple("历史", Icons.Outlined.Schedule, "library/history"),
+        Triple("下载", ProfileIcons.download, "downloads"),
     ) }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text("常用", color = c.secondary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
