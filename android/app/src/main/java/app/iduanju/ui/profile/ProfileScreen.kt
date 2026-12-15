@@ -100,8 +100,6 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    // 下方原有入口（漫画/小说/下载管理/备份）保留在「我的」页继续滚动显示。
-    val extra: @Composable () -> Unit = { ProfileExtraGroups(notify) }
     Box(Modifier.fillMaxSize().background(if (c.dark) c.bg else Color(0xFFF2F2F7)).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.widthIn(max = if (expanded) 1200.dp else 600.dp).fillMaxSize()) {
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 17.dp, bottom = inset),
@@ -112,14 +110,12 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
                 item("account") { accountBlock() }
                 if (!expanded) {
                     item("manage") { Column { manage() } }
-                    item("extra") { extra() }
                 }
             }
             if (expanded) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 24.dp, bottom = inset),
                     verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     item("manage") { Column { manage() } }
-                    item("extra") { extra() }
                 }
             }
         }
