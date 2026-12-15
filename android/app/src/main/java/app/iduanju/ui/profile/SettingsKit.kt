@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.iduanju.ui.components.AmbientGlow
 import app.iduanju.ui.components.BackButton
 import app.iduanju.ui.components.DS
 import app.iduanju.ui.components.DSNavBar
@@ -73,6 +74,7 @@ internal fun SubPage(
     val latest by rememberUpdatedState(pinned)
     val on by remember { derivedStateOf { latest() } }
     if (under) Box(Modifier.fillMaxSize().background(IdjThemeColors.bg)) {
+        AmbientGlow()
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 44.dp
         Box(Modifier.fillMaxSize().then(if (app.iduanju.ui.components.GlassRenderSafety.canUseHazeBlur) Modifier.hazeSource(haze) else Modifier)) { content(top) }
         SubPageHeader(title, onBack, on, haze, trailing)

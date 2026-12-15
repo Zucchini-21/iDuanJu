@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -29,7 +28,6 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.DashboardCustomize
 import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -37,8 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import app.iduanju.ui.theme.IdjThemeColors
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
-
-private val ProfileBlue = Color(0xFF087FFC)
 
 /** QA8 手机个人中心。收藏只提供入口，详情仍由独立收藏页管理。 */
 @Composable
@@ -96,12 +92,14 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             ProfileRow("功能管理", Icons.Outlined.DashboardCustomize, null, onOpenFeatureManagement)
         }
         Spacer(Modifier.height(20.dp))
-        Text(message ?: "i短剧 · QA8   $ver", color = if (message != null) ProfileBlue else c.secondary,
+        Text(message ?: "i短剧 · QA8   $ver", color = if (message != null) c.accent else c.secondary,
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    Box(Modifier.fillMaxSize().background(if (c.dark) c.bg else Color(0xFFF2F2F7)).statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
-        Row(Modifier.widthIn(max = if (expanded) 1200.dp else 600.dp).fillMaxSize()) {
+    // 与旧首页一致：主题底色 + AmbientGlow 光晕，卡片走玻璃件（见 profileCard）。
+    Box(Modifier.fillMaxSize().background(c.bg), contentAlignment = Alignment.TopCenter) {
+        AmbientGlow()
+        Row(Modifier.widthIn(max = if (expanded) 1200.dp else 600.dp).fillMaxSize().statusBarsPadding()) {
             LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(top = 17.dp, bottom = inset),
                 verticalArrangement = Arrangement.spacedBy(22.dp)) {
                 item("title") { Text("我的", color = c.text, fontWeight = FontWeight.Black, fontSize = 32.sp,
@@ -147,13 +145,13 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
     }
 }
 
+/**
+ * 「我的」页卡片面：与旧首页搜索框/频道按钮同款玻璃件 [ymControlSurface]
+ * （半透明填充 + 虚线描边 + 柔影，深浅色由组件内部分支处理），不再用实心白卡。
+ */
 @Composable
-private fun Modifier.profileCard(radius: Dp): Modifier {
-    val shape = RoundedCornerShape(radius)
-    val c = IdjThemeColors
-    return shadow(if (c.dark) 0.dp else 2.dp, shape, clip = false)
-        .clip(shape).background(if (c.dark) c.surface else Color.White)
-}
+private fun Modifier.profileCard(radius: Dp): Modifier =
+    ymControlSurface(RoundedCornerShape(radius), floating = true)
 
 @Composable
 private fun ProfileShortcuts(go: (String) -> Unit) {
@@ -192,8 +190,8 @@ private fun ProfileRow(title: String, glyph: ImageVector, count: Int?, onClick: 
     val c = IdjThemeColors
     Row(Modifier.fillMaxWidth().rowClick(onClick = onClick).heightIn(min = 58.dp).padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).background(ProfileBlue.copy(alpha = .10f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            Icon(glyph, null, tint = ProfileBlue, modifier = Modifier.size(21.dp))
+        Box(Modifier.size(32.dp).background(c.accent.copy(alpha = .10f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Icon(glyph, null, tint = c.accent, modifier = Modifier.size(21.dp))
         }
         Spacer(Modifier.width(11.dp))
         Text(title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -208,8 +206,8 @@ private fun AccountHeading(note: String, expanded: Boolean, onClick: () -> Unit)
     Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().profileCard(26.dp).rowClick(onClick = onClick)
         .heightIn(min = 69.dp).padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-        Box(Modifier.size(44.dp).background(ProfileBlue.copy(alpha = .11f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Group, null, tint = ProfileBlue, modifier = Modifier.size(26.dp))
+        Box(Modifier.size(44.dp).background(c.accent.copy(alpha = .11f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Group, null, tint = c.accent, modifier = Modifier.size(26.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("片源插件账号", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
