@@ -10,11 +10,13 @@ import org.json.JSONObject
 
 /** iOS PluginOut — sanitising readers for plugin output. */
 object PluginOut {
-    val allowedHeaders = setOf("referer", "user-agent", "origin", "accept", "accept-language", "cookie")
+    val allowedHeaders = setOf("referer", "user-agent", "origin", "accept", "accept-language")
     fun s(v: Any?, max: Int = 300): String = when (v) { is String -> v; is Number -> v.toString(); else -> "" }.trim().take(max)
     fun url(v: Any?): String { val u = s(v, 2000); return if (u.startsWith("https://") || u.startsWith("http://")) u else "" }
     fun strings(v: Any?, max: Int = 30): List<String> { val a = v as? JSONArray ?: return emptyList(); return (0 until minOf(a.length(), max)).map { s(a.opt(it), 60) }.filter { it.isNotEmpty() } }
-    fun headers(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders }.associateWith { s(o.opt(it), if (it.lowercase() == "cookie") 4000 else 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
+    fun headers(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders }.associateWith { s(o.opt(it), 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
+    // Playback streams may carry a session cookie (e.g. site_video_key) the native player needs; covers/pages stay cookie-free.
+    fun streamHeaders(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders || it.lowercase() == "cookie" }.associateWith { s(o.opt(it), if (it.lowercase() == "cookie") 4000 else 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
     fun categories(v: Any?): List<VideoCategory> {
         val a = v as? JSONArray ?: return emptyList()
         return (0 until minOf(a.length(), 1000)).mapNotNull { i -> val c = a.optJSONObject(i) ?: return@mapNotNull null
@@ -338,7 +340,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                 key.isNotEmpty() -> HGStreamKind.mp4Cenc
                 else -> HGStreamKind.mp4Clear
             }
-            val h = PluginOut.headers(st.opt("headers")).toMutableMap()
+            val h = PluginOut.streamHeaders(st.opt("headers")).toMutableMap()
             if (h.keys.none { it.equals("user-agent", true) }) h["User-Agent"] = inst.host.learnedUA ?: PluginHost.DEFAULT_UA
             HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest)
         }
