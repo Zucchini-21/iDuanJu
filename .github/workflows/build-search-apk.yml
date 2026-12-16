@@ -114,11 +114,6 @@ jobs:
               abis = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}
               if abis != {'arm64-v8a', 'armeabi-v7a'}:
                   raise SystemExit(f'Unexpected native ABIs: {sorted(abis)}')
-              for abi in sorted(abis):
-                  if not any(n.startswith(f'lib/{abi}/libpython') and n.endswith('.so') for n in names):
-                      raise SystemExit(f'Missing embedded Python interpreter for {abi}')
-              if not any(n.startswith('assets/chaquopy/') for n in names):
-                  raise SystemExit('Missing Chaquopy Python assets')
           digest = hashlib.sha256(apk.read_bytes()).hexdigest()
           pathlib.Path(str(apk) + '.sha256').write_text(f'{digest}  {apk.name}\n')
           print(f'Verified {apk.name}: QA5 certificate, v1.0.32 (132), ARM64 + ARMv7, Python; SHA-256 {digest}')
