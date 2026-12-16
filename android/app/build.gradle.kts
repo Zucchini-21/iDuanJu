@@ -21,6 +21,7 @@ android {
         targetSdk = 35
         versionCode = 134
         versionName = "1.0.34-android"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Never offer official-package updates to either isolated QA package.
         buildConfigField(
             "boolean",
