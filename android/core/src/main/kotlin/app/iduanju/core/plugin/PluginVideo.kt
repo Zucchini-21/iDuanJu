@@ -17,7 +17,7 @@ object PluginOut {
     fun headers(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders }.associateWith { s(o.opt(it), 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
     fun categories(v: Any?): List<VideoCategory> {
         val a = v as? JSONArray ?: return emptyList()
-        return (0 until minOf(a.length(), 60)).mapNotNull { i -> val c = a.optJSONObject(i) ?: return@mapNotNull null
+        return (0 until minOf(a.length(), 1000)).mapNotNull { i -> val c = a.optJSONObject(i) ?: return@mapNotNull null
             val id = s(c.opt("id")); val name = s(c.opt("name"), 40)
             val group = s(c.opt("group"), 30).ifEmpty { null }
             if (id.isEmpty() || name.isEmpty() || ContentFilter.isBlocked(listOf(name, id))) null
