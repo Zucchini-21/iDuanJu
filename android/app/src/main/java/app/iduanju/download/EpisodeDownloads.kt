@@ -264,7 +264,14 @@ object EpisodeDownloads {
             val existing = runCatching { dm.downloadIndex.getDownload(id) }.getOrNull()
             if (existing != null && existing.state != Download.STATE_FAILED) { skipped++; return@forEachIndexed }
             try {
-                val resolved = EpisodeCache.resolve(ep).await()
+                var resolvedOrNull: app.iduanju.core.hongguo.HGResolvedVideo? = null
+                var lastErr: Exception? = null
+                for (attempt in 0..2) {
+                    try { resolvedOrNull = EpisodeCache.resolve(ep, force = attempt > 0).await(); break }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { lastErr = e; if (attempt < 2) kotlinx.coroutines.delay(1_500L * (attempt + 1)) }
+                }
+                val resolved = resolvedOrNull ?: throw (lastErr ?: IllegalStateException("解析失败"))
                 val s = DecoderCaps.pick(resolved.streams, prefer)
                 when {
                     s == null -> failed++
