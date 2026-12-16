@@ -127,7 +127,7 @@ fun MangaHomePage(onOpen: (String) -> Unit) {
     val c = IdjThemeColors
     val store = IdjApp.instance.manga
     val go = app.iduanju.ui.LocalNavigate.current
-    val adult = IdjApp.instance.cms.adultUnlocked
+    val adult = IdjApp.instance.settings.adultUnlocked
     val pluginSig = IdjApp.instance.plugins.plugins.joinToString(",") { "${it.id}:${it.enabled}:${it.type}" }
     val providers = remember(pluginSig, adult) { store.providers }
     val adultSourceIds = remember(pluginSig) {

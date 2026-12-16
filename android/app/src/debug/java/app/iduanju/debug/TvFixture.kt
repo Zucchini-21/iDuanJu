@@ -1,6 +1,6 @@
 package app.iduanju.debug
 
-import app.iduanju.core.cms.CMSCategory
+import app.iduanju.core.hongguo.VideoCategory
 import app.iduanju.core.hongguo.HGEpisode
 import app.iduanju.core.hongguo.HGFilterOption
 import app.iduanju.core.hongguo.HGFilterRow
@@ -77,7 +77,7 @@ object TvFixture {
     }
 
     private class FixtureSource : TvSource(SOURCE_ID, SOURCE_NAME) {
-        override val categories = listOf(CMSCategory("hot", "热播榜", isRank = true), CMSCategory("new", "新剧榜", isRank = true))
+        override val categories = listOf(VideoCategory("hot", "热播榜", isRank = true), VideoCategory("new", "新剧榜", isRank = true))
         override val boards = listOf(TvBoard("hot", "热播榜"), TvBoard("new", "新剧榜"))
 
         override suspend fun rank(boardId: String, page: Int, offset: Int?, sessionId: String?, seenIds: List<String>): HGPage {

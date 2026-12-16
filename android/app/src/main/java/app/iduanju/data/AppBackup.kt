@@ -3,8 +3,6 @@ package app.iduanju.data
 import android.content.Context
 import android.util.Base64
 import app.iduanju.IdjApp
-import app.iduanju.core.cms.CMSCategory
-import app.iduanju.core.cms.CMSSite
 import app.iduanju.core.hls.HLSAdFilter
 import app.iduanju.core.manga.MangaItem
 import app.iduanju.core.novel.LegadoCookies
@@ -16,8 +14,6 @@ import app.iduanju.core.novel.NovelHit
 import app.iduanju.core.plugin.DomainRule
 import app.iduanju.core.plugin.PluginBundle
 import app.iduanju.core.plugin.PluginSubscription
-import app.iduanju.core.tvbox.LenientJson
-import app.iduanju.core.tvbox.TVBoxState
 import app.iduanju.manga.MangaStore
 import app.iduanju.novel.NovelProgressStore
 import app.iduanju.novel.NovelSyncBus
@@ -48,7 +44,7 @@ import java.util.zip.Inflater
  *
  * Binary framing (`IDJB\x01` + raw deflate RFC 1951) and JSON schema are 100% compatible with iOS `AppBackup.swift`,
  * including the `portable` cross-platform payload (watch progress, favorites, installed plugins, subscriptions,
- * MacCMS sites, TVBox configs, Legado book sources, manga). 已移除功能的旧字段（portable.music / tgChannels）
+ * Legado book sources, manga). 已移除功能的旧字段（portable.music / tgChannels / tvbox 等）
  * 以原始 JSON 透传保留，旧备份恢复不崩、再导出不丢。
  */
 object AppBackup {
@@ -58,7 +54,6 @@ object AppBackup {
 
     data class RestoreSummary(
         val plugins: Int = 0,
-        val cmsSites: Int = 0,
         val favorites: Int = 0,
         val history: Int = 0,
         val bookSources: Int = 0,
@@ -68,7 +63,6 @@ object AppBackup {
             get() {
                 val parts = ArrayList<String>()
                 if (plugins > 0) parts += "插件 $plugins 个"
-                if (cmsSites > 0) parts += "采集站 $cmsSites 个"
                 if (favorites > 0) parts += "收藏 $favorites 部"
                 if (history > 0) parts += "历史 $history 条"
                 if (bookSources > 0) parts += "书源 $bookSources 个"

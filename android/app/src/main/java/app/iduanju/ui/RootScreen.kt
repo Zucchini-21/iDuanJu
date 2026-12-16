@@ -84,7 +84,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** The root tab pages: they cross-fade, everything else is pushed. */
-private val RootRoutes = setOf("home", "tvbox", "category", "novel", "profile")
+private val RootRoutes = setOf("home", "category", "novel", "profile")
 
 /** Lets deep rows (继续观看 · 全部) open a route without threading callbacks through every page. */
 val LocalNavigate = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
@@ -124,11 +124,9 @@ fun RootScreen(initialRoute: String? = null) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.iduanju.ui.player.PlayerWarmup.run() }
     }
     val showNovelTab = app.iduanju.IdjApp.instance.settings.showNovelTab
-    val showTVBoxTab = app.iduanju.IdjApp.instance.settings.showTVBoxTab
-    val tabRoutes = remember(showTVBoxTab, showNovelTab) {
+    val tabRoutes = remember(showNovelTab) {
         buildList {
             add("home")
-            if (showTVBoxTab) add("tvbox")
             add("category")
             if (showNovelTab) add("novel")
             add("profile")
@@ -140,9 +138,9 @@ fun RootScreen(initialRoute: String? = null) {
     val route = back?.destination?.route ?: "home"
     val activeTab = tabRoutes.indexOf(route).takeIf { it >= 0 } ?: tab.coerceIn(0, (tabRoutes.size - 1).coerceAtLeast(0))
     LaunchedEffect(activeTab) { tab = activeTab }
-    LaunchedEffect(showTVBoxTab, showNovelTab) {
+    LaunchedEffect(showNovelTab) {
         val cur = nav.currentBackStackEntry?.destination?.route
-        if ((!showNovelTab && cur == "novel") || (!showTVBoxTab && cur == "tvbox")) {
+        if (!showNovelTab && cur == "novel") {
             nav.navigate("home") {
                 popUpTo(nav.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -163,9 +161,6 @@ fun RootScreen(initialRoute: String? = null) {
         val showChromeNav = atRoot && !((route == "home" || route == "novel") && novelImmersive)
         val navItems = buildList<Pair<String, @Composable (Boolean) -> Unit>> {
             add("首页" to { on -> YMTabIcon(YMTabGlyph.HOME, size = 21.dp, active = on) })
-            if (showTVBoxTab) {
-                add("TVBox" to { on -> YMTabIcon(YMTabGlyph.TVBOX, size = 21.dp, active = on) })
-            }
             add("找剧" to { on -> YMTabIcon(YMTabGlyph.DISCOVER, size = 21.dp, active = on) })
             if (showNovelTab) {
                 add("小说" to { on ->
@@ -319,16 +314,6 @@ fun RootScreen(initialRoute: String? = null) {
                                     )
                                 }
                             }
-                            composable("tvbox") {
-                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
-                                    app.iduanju.tvbox.TVBoxHubScreen(
-                                        onOpenConfig = { nav.navigate("tvbox/config") },
-                                        onOpenDetail = { sid -> nav.navigate(Routes.detail(sid)) },
-                                        onPlay = { sid, ep -> nav.navigate(Routes.player(sid, ep)) },
-                                    )
-                                }
-                            }
-                            composable("tvbox/config") { app.iduanju.tvbox.TVBoxConfigScreen(onBack = { nav.popBackStack() }) }
                             composable("search") {
                                 CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
                                     SearchScreen(
@@ -495,7 +480,7 @@ fun RootScreen(initialRoute: String? = null) {
 private val DockPillShape = RoundedCornerShape(percent = 50)
 
 /**
- * Mode g — Symmetrical floating bottom Liquid Glass dock (`首页 · TVBox · 找剧 · 我的`)
+ * Mode g — Symmetrical floating bottom Liquid Glass dock (`首页 · 找剧 · 音乐 · 小说 · 我的`)
  * with leading-edge-first / trailing-edge-follow capsule stretch (~15% mid-flight height squeeze),
  * horizontal finger-slide tab scrubbing, and haptic ticks. Transform-only via [graphicsLayer].
  */

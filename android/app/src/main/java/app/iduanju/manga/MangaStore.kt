@@ -58,7 +58,7 @@ class MangaStore(ctx: Context) {
     /** Enabled comic plugins only (zero built-in third-party manga sources; adult ones behind adult gate). */
     val providers: List<MangaProvider> get() {
         val app = app.iduanju.IdjApp.instance
-        return app.plugins.visible(app.cms.adultUnlocked).filter { it.type == "comic" }.mapNotNull { p ->
+        return app.plugins.visible(app.settings.adultUnlocked).filter { it.type == "comic" }.mapNotNull { p ->
             pluginProviders["p." + p.id] ?: runCatching { app.plugins.comic(p.id) }.getOrNull()?.also { pluginProviders["p." + p.id] = it }
         }
     }

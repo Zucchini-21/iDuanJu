@@ -4,7 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.iduanju.IdjApp
-import app.iduanju.core.cms.CMSCategory
+import app.iduanju.core.hongguo.VideoCategory
 import app.iduanju.core.hongguo.HGSeries
 import app.iduanju.data.AppBackup
 import app.iduanju.ui.home.BoardCache
@@ -72,7 +72,7 @@ class TvSyncHomeRefreshTest {
         BoardCache.clearAll()
         onMain {
             BoardCache.items[board.id] = listOf(seededSeries())
-            PluginEditorialCache.categories[REPRO_PLUGIN_ID] = listOf(CMSCategory(REPRO_CATEGORY_ID, "复现分类"))
+            PluginEditorialCache.categories[REPRO_PLUGIN_ID] = listOf(VideoCategory(REPRO_CATEGORY_ID, "复现分类"))
         }
     }
 
