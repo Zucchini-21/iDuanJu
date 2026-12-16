@@ -1,6 +1,6 @@
 package app.iduanju.ui.tv
 
-import app.iduanju.core.cms.CMSCategory
+import app.iduanju.core.hongguo.VideoCategory
 import app.iduanju.core.hongguo.HGPage
 import app.iduanju.core.hongguo.HGPanel
 import app.iduanju.core.hongguo.HGSeries
@@ -138,7 +138,7 @@ class TvDiscoverySearchStateTest {
         var searchPage: (Int, String?) -> HGPage = { _, _ -> HGPage(emptyList(), false) }
         var filterPage: suspend (List<String>, Int, String?, List<String>) -> HGPage = { _, _, _, _ -> HGPage(emptyList(), false) }
         override val boards = listOf(TvBoard("hot", "Hot"), TvBoard("new", "New"))
-        override val categories = emptyList<CMSCategory>()
+        override val categories = emptyList<VideoCategory>()
         override suspend fun rank(boardId: String, page: Int, offset: Int?, sessionId: String?, seenIds: List<String>): HGPage =
             if (boardId == "hot") HGPage(listOf(show("first")), false) else error("offline")
         override suspend fun filterPanel(genre: String) = HGPanel(emptyList())

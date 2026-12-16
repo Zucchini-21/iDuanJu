@@ -9,9 +9,8 @@ import org.junit.Test
 class HomeRefreshGateTest {
     private fun fingerprint(
         plugins: List<String> = listOf("plugin-a@1.0#true"),
-        cmsSites: List<String> = listOf("site-1@采集站A#true"),
-        homePrefs: List<String> = listOf("order=hongguo,plugin-a", "hidden=", "folders=", "aliases=", "pinned=", "tabs=true,true,true,true,false,false"),
-    ) = HomeFingerprint(plugins, cmsSites, homePrefs)
+        homePrefs: List<String> = listOf("order=hongguo,plugin-a", "hidden=", "folders=", "aliases=", "pinned=", "tabs=true,true,true,true"),
+    ) = HomeFingerprint(plugins, homePrefs)
 
     @Test
     fun noRealChangeKeepsHomeCache() {
@@ -49,19 +48,19 @@ class HomeRefreshGateTest {
         gate.begin(fingerprint())
         var resets = 0
         val rebuilt = gate.applyRestore(
-            fingerprint(homePrefs = listOf("order=plugin-a,hongguo", "hidden=", "folders=", "aliases=", "pinned=", "tabs=true,true,true,true,false,false")),
+            fingerprint(homePrefs = listOf("order=plugin-a,hongguo", "hidden=", "folders=", "aliases=", "pinned=", "tabs=true,true,true,true")),
         ) { resets++ }
         assertTrue("首页排序变了，首页必须重建", rebuilt)
         assertEquals(1, resets)
     }
 
     @Test
-    fun cmsSiteRemovalRebuildsHome() {
+    fun pluginRemovalRebuildsHome() {
         val gate = HomeRefreshGate()
         gate.begin(fingerprint())
         var resets = 0
-        val rebuilt = gate.applyRestore(fingerprint(cmsSites = emptyList())) { resets++ }
-        assertTrue("采集站被同步删除，首页页面列表会变，必须重建", rebuilt)
+        val rebuilt = gate.applyRestore(fingerprint(plugins = emptyList())) { resets++ }
+        assertTrue("插件被同步删除，首页页面列表会变，必须重建", rebuilt)
         assertEquals(1, resets)
     }
 
@@ -78,8 +77,8 @@ class HomeRefreshGateTest {
         val gate = HomeRefreshGate()
         gate.begin(fingerprint())
         var resets = 0
-        assertTrue(gate.applyRestore(fingerprint(cmsSites = emptyList())) { resets++ })
-        val rebuiltAgain = gate.applyRestore(fingerprint(cmsSites = emptyList())) { resets++ }
+        assertTrue(gate.applyRestore(fingerprint(plugins = emptyList())) { resets++ })
+        val rebuiltAgain = gate.applyRestore(fingerprint(plugins = emptyList())) { resets++ }
         assertFalse("同一轮恢复结束后再收尾不得重复刷新", rebuiltAgain)
         assertEquals("整轮恢复只清一次首页缓存", 1, resets)
     }
@@ -97,7 +96,7 @@ class HomeRefreshGateTest {
         assertTrue("没有实际变更时任何首页派生缓存都不得清", calls.isEmpty())
         // 每轮同步都是「begin -> 恢复 -> applyRestore」，所以第二轮要重新登记恢复前状态。
         gate.begin(fingerprint())
-        assertTrue("有实际变更时必须重建首页", gate.applyRestore(fingerprint(cmsSites = emptyList())) { bundle() })
+        assertTrue("有实际变更时必须重建首页", gate.applyRestore(fingerprint(plugins = emptyList())) { bundle() })
         assertEquals("有实际变更时每个首页派生缓存只清一次", ONCE_EACH, calls)
     }
 

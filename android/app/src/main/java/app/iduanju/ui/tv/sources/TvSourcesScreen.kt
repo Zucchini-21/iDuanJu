@@ -48,16 +48,16 @@ import androidx.compose.ui.platform.LocalContext
 
 private const val ASIDE_WIDTH_DP = 240
 private const val VERSION_PREFIX = "v"
-private val KIND_ORDER = listOf("短剧", "长视频", "采集站", "小说", "漫画")
+private val KIND_ORDER = listOf("短剧", "长视频", "小说", "漫画")
 
-private val KIND_ICONS = mapOf("短剧" to TvIcon.Bolt, "长视频" to TvIcon.Movie, "采集站" to TvIcon.Dns, "video" to TvIcon.Movie, "shortdrama" to TvIcon.Bolt, "novel" to TvIcon.File, "comic" to TvIcon.File)
+private val KIND_ICONS = mapOf("短剧" to TvIcon.Bolt, "长视频" to TvIcon.Movie, "video" to TvIcon.Movie, "shortdrama" to TvIcon.Bolt, "novel" to TvIcon.File, "comic" to TvIcon.File)
 
 /** 片源管理（原型 sources.js）：健康概览、按类型分组的开关（整组全开 / 全停）、从网址添加、播放设置。 */
 @Composable
 fun TvSourcesScreen() {
     val app = IdjApp.instance
     val store = app.plugins
-    val adult = app.cms.adultUnlocked
+    val adult = app.settings.adultUnlocked
     val plugins = store.plugins.filter { adult || !it.adult }
     val subscriptions = store.subscriptions.toList()
     val adultPluginCount = store.plugins.count { it.adult }
@@ -129,23 +129,6 @@ private suspend fun install(
                     toast.show("已添加订阅「${pasted.sub.name}」（共 ${pasted.sub.plugins.size} 个插件）")
                     openSubscriptionPicker(pasted.sub, host, scope, toast)
                 }
-                is PluginStore.Pasted.TVBox -> {
-                    IdjApp.instance.settings.updateShowTVBoxTab(true)
-                    val tvMsg = runCatching {
-                        when (val r = IdjApp.instance.tvbox.importText(pasted.source)) {
-                            is app.iduanju.tvbox.ImportResult.Imported -> {
-                                val parts = buildList {
-                                    if (r.repo.sites.isNotEmpty()) add("${r.repo.sites.size} 个站点")
-                                    if (r.repo.lives.isNotEmpty()) add("${r.repo.lives.size} 个直播源")
-                                }.joinToString(" · ").ifEmpty { "0 个站点" }
-                                "已导入 TVBox「${r.repo.name}」（$parts）"
-                            }
-                            is app.iduanju.tvbox.ImportResult.Depot -> "已添加 TVBox 多仓「${r.depot.name}」"
-                            is app.iduanju.tvbox.ImportResult.Attachment -> "已保存 TVBox 附件「${r.name}」"
-                        }
-                    }.getOrElse { it.message ?: "TVBox 导入失败" }
-                    toast.show(tvMsg)
-                }
             }
         },
         onFailure = {
@@ -186,7 +169,7 @@ private fun openSubscriptionPicker(
     toast: app.iduanju.ui.tv.focus.TvToast,
 ) {
     val store = IdjApp.instance.plugins
-    val adultUnlocked = IdjApp.instance.cms.adultUnlocked
+    val adultUnlocked = IdjApp.instance.settings.adultUnlocked
     val installedIds = store.plugins.associateBy { it.id }
     val visibleEntries = sub.plugins.filter { it.adult != true || adultUnlocked }
     val videoEntries = visibleEntries.filter { it.type == null || it.type == "shortdrama" || it.type == "video" }
@@ -332,7 +315,7 @@ private fun String.withVersionPrefix() = if (startsWith(VERSION_PREFIX) || isEmp
 /** 添加片源：支持遥控器屏幕键盘输入或同局域网手机扫码一键推送网址。 */
 @Composable
 private fun AddSection(host: app.iduanju.ui.tv.components.TvOverlayHost, onInstall: (String) -> Unit) {
-    val spec = app.iduanju.ui.tv.components.TvTextEntrySpec(title = "从网址添加片源", placeholder = "插件包、订阅 json 或 TVBox 地址", snippets = listOf("https://", "http://", ".json"), onSubmit = onInstall)
+    val spec = app.iduanju.ui.tv.components.TvTextEntrySpec(title = "从网址添加片源", placeholder = "插件包或订阅 json 地址", snippets = listOf("https://", "http://", ".json"), onSubmit = onInstall)
     Column {
         TvGroupHeader("添加片源")
         TvListGroup { TvListRow("sources:add:url", "扫码或从网址添加", { openTextEntry(host, spec) }, icon = TvIcon.Link, subtitle = "支持手机扫码推送或屏幕键盘输入订阅 / 插件地址") }
@@ -348,7 +331,7 @@ private fun AdultSection(
     host: app.iduanju.ui.tv.components.TvOverlayHost,
     toast: app.iduanju.ui.tv.focus.TvToast,
 ) {
-    val cms = IdjApp.instance.cms
+    val settings = IdjApp.instance.settings
     val detailHint = buildList {
         if (adultPluginCount > 0) add("已装 $adultPluginCount 个")
         if (adultSubCount > 0) add("订阅含 $adultSubCount 个")
@@ -356,7 +339,7 @@ private fun AdultSection(
     val subtitle = if (adult) {
         "已开启显示" + (if (detailHint.isNotEmpty()) "（$detailHint）" else "") + " · 按 OK 立即隐藏"
     } else {
-        "成人插件 / 采集站 / 订阅条目 · 仅限年满 18 周岁" + (if (detailHint.isNotEmpty()) "（$detailHint）" else "")
+        "成人插件 / 订阅条目 · 仅限年满 18 周岁" + (if (detailHint.isNotEmpty()) "（$detailHint）" else "")
     }
     Column {
         TvGroupHeader("成人内容（默认隐藏）")
@@ -366,7 +349,7 @@ private fun AdultSection(
                 title = "显示成人片源",
                 onClick = {
                     if (adult) {
-                        cms.adultUnlocked = false
+                        settings.adultUnlocked = false
                         toast.show("已隐藏成人片源")
                     } else {
                         host.confirm(
@@ -374,7 +357,7 @@ private fun AdultSection(
                             message = "请确认你已年满 18 周岁。开启后将显示已安装与订阅中的 18+ 片源，随时可在此关闭。",
                             confirmLabel = "确认已满 18 岁",
                         ) {
-                            cms.adultUnlocked = true
+                            settings.adultUnlocked = true
                             toast.show("已开启成人片源")
                         }
                     }

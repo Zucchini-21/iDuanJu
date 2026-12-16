@@ -44,14 +44,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.iduanju.IdjApp
-import app.iduanju.core.cms.CMSSite
 import app.iduanju.core.plugin.PluginException
 import app.iduanju.core.plugin.PluginManifest
 import app.iduanju.core.plugin.PluginSubscription
-import app.iduanju.data.CMSStore
 import app.iduanju.plugin.PluginAccountManager
 import app.iduanju.plugin.PluginStore
-import app.iduanju.tvbox.ImportResult
 import app.iduanju.ui.components.CheckRow
 import app.iduanju.ui.components.GlassConfirm
 import app.iduanju.ui.components.GlassMenu
@@ -80,7 +77,6 @@ import kotlinx.coroutines.withContext
 internal enum class PluginWorkbenchMode(val label: String) {
     WORKBENCH("频道工作台"),
     SUBS("订阅"),
-    CMS("采集站"),
 }
 
 internal data class BucketStyle(val key: String, val label: String, val icon: ImageVector, val tint: Color)
@@ -105,7 +101,7 @@ internal fun bucketStyle(c: IdjColors, key: String): BucketStyle = when (key) {
  * Scheme B (频道折叠工作台) Plugin Management — scales cleanly to hundreds of plugins and dozens of subscriptions:
  * - Compact top bar (`检查更新` + `+` import menu)
  * - 3-card Health Overview strip (`已启用/总计`, `可更新`, `订阅源`)
- * - Mode switcher (`频道工作台` | `订阅` | `采集站`) + floating batch bar
+ * - Mode switcher (`频道工作台` | `订阅`) + floating batch bar
  * - True LazyColumn virtualization: every bucket header and expanded plugin row is its own lazy item
  * - Two-level Subscription Center: summary cards on Level 1, drill-down searchable/filterable detail on Level 2
  */
@@ -115,8 +111,7 @@ fun PluginsScreen(onBack: () -> Unit) {
     val c = IdjThemeColors
     val ia = IdjApp.instance
     val store = ia.plugins
-    val cms = ia.cms
-    val adult = cms.adultUnlocked
+    val adult = ia.settings.adultUnlocked
     val accounts = ia.pluginAccounts
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -152,9 +147,6 @@ fun PluginsScreen(onBack: () -> Unit) {
     var subDetailType by remember { mutableStateOf("all") }
     var subDetailState by remember { mutableStateOf("all") }
 
-    var cmsSearch by remember { mutableStateOf("") }
-    var cmsFilter by remember { mutableStateOf("all") }
-
     fun report(ok: String?, err: String?) {
         message = ok ?: err
         error = ok == null
@@ -175,12 +167,7 @@ fun PluginsScreen(onBack: () -> Unit) {
         is PluginStore.Pasted.Plugin -> "已安装「${r.rec.name}」${r.rec.version}"
         is PluginStore.Pasted.Subscription -> {
             withContext(Dispatchers.Main) { mode = PluginWorkbenchMode.SUBS }
-            "已添加订阅（${r.sub.plugins.size} 个插件 / ${r.sub.cms.size} 个采集站），点击订阅按分类挑装"
-        }
-        is PluginStore.Pasted.TVBox -> when (val t = withContext(Dispatchers.Main) { IdjApp.instance.tvbox.importText(r.source) }) {
-            is ImportResult.Imported -> "已导入 TVBox 配置「${t.repo.name}」（${t.repo.sites.size} 个站点 / ${t.repo.lives.size} 个直播），在 TVBox 页使用"
-            is ImportResult.Depot -> "已添加多仓「${t.depot.name}」（${t.depot.entries.size} 个配置），在 TVBox 页选择"
-            is ImportResult.Attachment -> "已保存「${t.name}」，供本地 TVBox 配置引用"
+            "已添加订阅（${r.sub.plugins.size} 个插件），点击订阅按分类挑装"
         }
     }
 
@@ -255,9 +242,7 @@ fun PluginsScreen(onBack: () -> Unit) {
     LaunchedEffect(activeSub) { if (selectedSubUrl != null && activeSub == null) selectedSubUrl = null }
     BackHandler(enabled = selectedSubUrl != null) { selectedSubUrl = null }
 
-    val visibleCms = cms.sites.filter { !it.adult || adult }
-    val showCmsTab = ia.settings.enableCMS || visibleCms.isNotEmpty()
-    val effectiveMode = if (!showCmsTab && mode == PluginWorkbenchMode.CMS) PluginWorkbenchMode.WORKBENCH else mode
+    val effectiveMode = mode
 
     val listState = rememberLazyListState()
     val subDetailListState = rememberLazyListState()
@@ -289,7 +274,6 @@ fun PluginsScreen(onBack: () -> Unit) {
                     activeSub = activeSub,
                     busy = busy,
                     hasUpdates = updatesMap.isNotEmpty(),
-                    enableCMS = ia.settings.enableCMS,
                     addMenuOpen = addMenuOpen,
                     onToggleAddMenu = { addMenuOpen = it },
                     allowInsecure = allowInsecure,
@@ -324,14 +308,12 @@ fun PluginsScreen(onBack: () -> Unit) {
                     bottomInset = bottomInset,
                     listState = subDetailListState,
                     adult = adult,
-                    enableCMS = ia.settings.enableCMS,
                     busy = busy,
                     message = message,
                     error = error,
                     installedById = installedById,
                     subPresenceCount = subPresenceCount,
                     store = store,
-                    cms = cms,
                     search = subDetailSearch,
                     onSearchChange = { subDetailSearch = it },
                     selectedType = subDetailType,
@@ -347,12 +329,9 @@ fun PluginsScreen(onBack: () -> Unit) {
                     bottomInset = bottomInset,
                     listState = listState,
                     store = store,
-                    cms = cms,
                     accounts = accounts,
                     scope = scope,
                     adult = adult,
-                    enableCMS = ia.settings.enableCMS,
-                    showCmsTab = showCmsTab,
                     effectiveMode = effectiveMode,
                     onModeChange = { m ->
                         mode = m
@@ -367,7 +346,6 @@ fun PluginsScreen(onBack: () -> Unit) {
                     installedById = installedById,
                     updatesMap = updatesMap,
                     bundled = bundled,
-                    visibleCms = visibleCms,
                     busy = busy,
                     message = message,
                     error = error,
@@ -387,10 +365,6 @@ fun PluginsScreen(onBack: () -> Unit) {
                     onSubListSearchChange = { subListSearch = it },
                     subListFilter = subListFilter,
                     onSubListFilterChange = { subListFilter = it },
-                    cmsSearch = cmsSearch,
-                    onCmsSearchChange = { cmsSearch = it },
-                    cmsFilter = cmsFilter,
-                    onCmsFilterChange = { cmsFilter = it },
                     onOpenSubDetail = { s, updInSub ->
                         subDetailSearch = ""
                         subDetailType = "all"
@@ -448,9 +422,6 @@ fun PluginsScreen(onBack: () -> Unit) {
             dialog = null; run { describe(store.interpret(text)) }
         }
         "paste" -> PasteDialog(onDismiss = { dialog = null }) { text -> dialog = null; run { describe(store.interpret(text, "paste")) } }
-        "cms" -> CMSDialog(adultUnlocked = adult, onDismiss = { dialog = null }) { name, api, isAdult ->
-            dialog = null; run { val s = cms.add(name, api, isAdult); "已添加「${s.name}」· ${s.categories.size} 个分类" }
-        }
     }
     loginPluginId?.let { pid ->
         PluginLoginDialog(
@@ -488,7 +459,6 @@ fun PluginsScreen(onBack: () -> Unit) {
                 val id = key.substringAfter(':')
                 when {
                     key.startsWith("plugin:") -> store.remove(id)
-                    key.startsWith("cms:") -> cms.remove(id)
                     else -> {
                         store.removeSubscription(id)
                         if (selectedSubUrl == id) selectedSubUrl = null
@@ -522,7 +492,6 @@ private fun PluginsTopBarTrailing(
     activeSub: PluginSubscription?,
     busy: Boolean,
     hasUpdates: Boolean,
-    enableCMS: Boolean,
     addMenuOpen: Boolean,
     onToggleAddMenu: (Boolean) -> Unit,
     allowInsecure: Boolean,
@@ -554,12 +523,9 @@ private fun PluginsTopBarTrailing(
                 GlassMenu(addMenuOpen, { onToggleAddMenu(false) }) {
                     GlassMenuItem("从网址添加", icon = ProfileIcons.link) { onToggleAddMenu(false); onOpenDialog("url") }
                     GlassMenuItem("从文件导入（支持多选）", icon = ProfileIcons.file) { onToggleAddMenu(false); onPickFiles() }
-                    GlassMenuItem("粘贴插件 / M3U / TVBox", icon = ProfileIcons.paste) { onToggleAddMenu(false); onOpenDialog("paste") }
+                    GlassMenuItem("粘贴插件 / M3U", icon = ProfileIcons.paste) { onToggleAddMenu(false); onOpenDialog("paste") }
                     GlassMenuDivider()
                     GlassMenuItem("添加订阅地址", icon = Icons.Outlined.RssFeed) { onToggleAddMenu(false); onOpenDialog("sub") }
-                    if (enableCMS) {
-                        GlassMenuItem("添加采集站（苹果 CMS）", icon = ProfileIcons.server) { onToggleAddMenu(false); onOpenDialog("cms") }
-                    }
                     GlassMenuDivider()
                     GlassMenuItem(
                         "允许不安全的订阅/插件地址",
@@ -578,12 +544,9 @@ private fun PluginsMainList(
     bottomInset: Dp,
     listState: LazyListState,
     store: PluginStore,
-    cms: CMSStore,
     accounts: PluginAccountManager,
     scope: CoroutineScope,
     adult: Boolean,
-    enableCMS: Boolean,
-    showCmsTab: Boolean,
     effectiveMode: PluginWorkbenchMode,
     onModeChange: (PluginWorkbenchMode) -> Unit,
     installed: List<PluginStore.Installed>,
@@ -592,7 +555,6 @@ private fun PluginsMainList(
     installedById: Map<String, PluginStore.Installed>,
     updatesMap: Map<String, Pair<String, PluginSubscription.Entry>>,
     bundled: List<Pair<String, PluginManifest>>,
-    visibleCms: List<CMSSite>,
     busy: Boolean,
     message: String?,
     error: Boolean,
@@ -609,10 +571,6 @@ private fun PluginsMainList(
     onSubListSearchChange: (String) -> Unit,
     subListFilter: String,
     onSubListFilterChange: (String) -> Unit,
-    cmsSearch: String,
-    onCmsSearchChange: (String) -> Unit,
-    cmsFilter: String,
-    onCmsFilterChange: (String) -> Unit,
     onOpenSubDetail: (PluginSubscription, Int) -> Unit,
     onOpenDialog: (String) -> Unit,
     onOpenLogin: (String) -> Unit,
@@ -679,10 +637,8 @@ private fun PluginsMainList(
         item("mode_bar") {
             ModeSwitcherRow(
                 effectiveMode = effectiveMode,
-                showCmsTab = showCmsTab,
                 installedCount = installed.size,
                 subCount = store.subscriptions.size,
-                cmsCount = visibleCms.size,
                 batchMode = batchMode,
                 onModeChange = onModeChange,
                 onBatchModeChange = onBatchModeChange,
@@ -728,7 +684,6 @@ private fun PluginsMainList(
                 c = c,
                 store = store,
                 adult = adult,
-                enableCMS = enableCMS,
                 installedById = installedById,
                 busy = busy,
                 failedSubCount = failedSubCount,
@@ -740,16 +695,6 @@ private fun PluginsMainList(
                 onOpenDialog = onOpenDialog,
                 report = report,
                 runTask = runTask,
-            )
-            PluginWorkbenchMode.CMS -> macCmsListItems(
-                cms = cms,
-                visibleCms = visibleCms,
-                cmsSearch = cmsSearch,
-                onCmsSearchChange = onCmsSearchChange,
-                cmsFilter = cmsFilter,
-                onCmsFilterChange = onCmsFilterChange,
-                onOpenDialog = onOpenDialog,
-                onRemove = onRemove,
             )
         }
     }
@@ -1015,7 +960,6 @@ private fun LazyListScope.subscriptionListItems(
     c: IdjColors,
     store: PluginStore,
     adult: Boolean,
-    enableCMS: Boolean,
     installedById: Map<String, PluginStore.Installed>,
     busy: Boolean,
     failedSubCount: Int,
@@ -1114,79 +1058,8 @@ private fun LazyListScope.subscriptionListItems(
                 visibleCount = visEntries.size,
                 installedCount = instInSub,
                 updatableCount = updInSub,
-                showCmsCount = enableCMS && s.cms.isNotEmpty(),
                 onClick = { onOpenSubDetail(s, updInSub) },
             )
-        }
-    }
-}
-
-private fun LazyListScope.macCmsListItems(
-    cms: CMSStore,
-    visibleCms: List<CMSSite>,
-    cmsSearch: String,
-    onCmsSearchChange: (String) -> Unit,
-    cmsFilter: String,
-    onCmsFilterChange: (String) -> Unit,
-    onOpenDialog: (String) -> Unit,
-    onRemove: (String, String) -> Unit,
-) {
-    val cq = cmsSearch.trim().lowercase()
-    val filteredCms = visibleCms.filter { s ->
-        when (cmsFilter) {
-            "enabled" -> if (!s.enabled) return@filter false
-            "disabled" -> if (s.enabled) return@filter false
-            "adult" -> if (!s.adult) return@filter false
-        }
-        cq.isEmpty() || "${s.name} ${s.api}".lowercase().contains(cq)
-    }
-
-    item("cms_controls") {
-        val c = IdjThemeColors
-        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassSearchField(cmsSearch, onCmsSearchChange, placeholder = "搜索采集站名称或接口地址", minHeight = 40.dp)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WorkbenchChip("全部 ${visibleCms.size}", cmsFilter == "all") { onCmsFilterChange("all") }
-                    WorkbenchChip("已启用", cmsFilter == "enabled", tint = c.ok) { onCmsFilterChange("enabled") }
-                    WorkbenchChip("已停用", cmsFilter == "disabled") { onCmsFilterChange("disabled") }
-                    if (visibleCms.any { it.adult }) WorkbenchChip("18+", cmsFilter == "adult", tint = c.danger) { onCmsFilterChange("adult") }
-                }
-                PillButton("添加", icon = Icons.Outlined.Add, small = true, height = 32.dp) { onOpenDialog("cms") }
-            }
-        }
-    }
-
-    if (visibleCms.isEmpty()) {
-        item("cms_empty_zero") {
-            EmptyWorkbenchCard(
-                icon = Icons.Outlined.Dns,
-                title = "暂未添加苹果 CMS 采集站",
-                sub = "采集站使用内置苹果 CMS v10 适配器（?ac=list / ?ac=detail），仅支持 HTTPS 直链播放。",
-                actionLabel = "添加采集站",
-            ) { onOpenDialog("cms") }
-        }
-    } else if (filteredCms.isEmpty()) {
-        item("cms_empty_filter") {
-            EmptyWorkbenchCard(
-                icon = Icons.Outlined.FilterAltOff,
-                title = "没有匹配的采集站",
-                sub = "请更换搜索关键词或重置筛选。",
-                actionLabel = "重置筛选",
-            ) { onCmsSearchChange(""); onCmsFilterChange("all") }
-        }
-    } else {
-        items(filteredCms, key = { "cms_${it.key}" }, contentType = { "cms_row" }) { s ->
-            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).dsCard(16.dp)) {
-                SourceRow(
-                    ProfileIcons.server,
-                    s.name,
-                    if (s.adult) listOf("18+") else emptyList(),
-                    "${runCatching { java.net.URI(s.api).host }.getOrNull() ?: ""} · ${s.categories.size} 个分类",
-                    s.enabled,
-                    onToggle = { cms.setEnabled(s.key, it) },
-                ) { onRemove("cms:${s.key}", s.name) }
-            }
         }
     }
 }

@@ -97,7 +97,7 @@ fun TvMineScreen() {
             // PC 端同款顶部工作台通栏：分段胶囊 + 右侧状态统计胶囊
             MineWorkbenchHeader(
                 subTab = subTab,
-                pluginCount = idj.plugins.plugins.count { idj.cms.adultUnlocked || !it.adult },
+                pluginCount = idj.plugins.plugins.count { idj.settings.adultUnlocked || !it.adult },
                 onSelect = { subTab = it },
             )
 
@@ -193,7 +193,7 @@ private fun LibraryOverviewTab(
 private fun PluginsSummaryTab(actions: MineActions) {
     val app = IdjApp.instance
     val store = app.plugins
-    val adult = app.cms.adultUnlocked
+    val adult = app.settings.adultUnlocked
     val visiblePlugins = store.plugins.filter { adult || !it.adult }
     val enabledCount = visiblePlugins.count { it.enabled }
     val adultPluginCount = store.plugins.count { it.adult }
@@ -229,7 +229,7 @@ private fun PluginsSummaryTab(actions: MineActions) {
             title = "显示成人片源（18+）",
             onClick = {
                 if (adult) {
-                    app.cms.adultUnlocked = false
+                    app.settings.adultUnlocked = false
                     toast.show("已隐藏成人片源")
                 } else {
                     host.confirm(
@@ -237,7 +237,7 @@ private fun PluginsSummaryTab(actions: MineActions) {
                         message = "请确认你已年满 18 周岁。开启后将显示已安装与订阅中的 18+ 片源，随时可在此关闭。",
                         confirmLabel = "确认已满 18 岁",
                     ) {
-                        app.cms.adultUnlocked = true
+                        app.settings.adultUnlocked = true
                         toast.show("已开启成人片源")
                     }
                 }
