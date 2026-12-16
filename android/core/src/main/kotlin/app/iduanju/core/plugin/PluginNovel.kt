@@ -314,7 +314,7 @@ class PluginNovel(private val inst: PluginInstance) {
 
     fun home(): Pair<List<PluginOutCategory>, List<NovelHit>> {
         val o = call("home", JSONObject(), 20.0)
-        val cats = PluginOut.objs(o.opt("categories"), 60).mapNotNull { c ->
+        val cats = PluginOut.objs(o.opt("categories"), 1000).mapNotNull { c ->
             val id = PluginOut.s(c.opt("id")); val name = PluginOut.s(c.opt("name"), 40)
             if (id.isEmpty() || name.isEmpty() || ContentFilter.isBlocked(listOf(name, id))) null
             else PluginOutCategory(id, name, c.optBoolean("isRank", false), PluginOut.s(c.opt("group"), 30).ifEmpty { null })
