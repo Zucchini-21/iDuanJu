@@ -65,7 +65,7 @@ object EpisodeDownloads {
         val addedAt: Long,
     )
 
-    data class EnqueueResult(val queued: Int, val skipped: Int, val unsupported: Int, val failed: Int)
+    data class EnqueueResult(val queued: Int, val skipped: Int, val unsupported: Int, val failed: Int, val lastError: String? = null)
 
     private val lock = Any()
     @Volatile private var cacheRef: SimpleCache? = null
@@ -257,7 +257,7 @@ object EpisodeDownloads {
         loadMeta(app)
         val dm = manager(app)
         val prefer = IdjApp.instance.library.preferredQuality(seriesId)
-        var queued = 0; var skipped = 0; var unsupported = 0; var failed = 0
+        var queued = 0; var skipped = 0; var unsupported = 0; var failed = 0; var lastError: String? = null
         episodes.forEachIndexed { index, ep ->
             onProgress(index, episodes.size)
             val id = idFor(seriesId, ep.vid)
@@ -304,11 +304,12 @@ object EpisodeDownloads {
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("IDJ", "download enqueue failed ep=${ep.ep}", e)
+                lastError = e.message ?: e.javaClass.simpleName
                 failed++
             }
         }
         onProgress(episodes.size, episodes.size)
-        EnqueueResult(queued, skipped, unsupported, failed)
+        EnqueueResult(queued, skipped, unsupported, failed, lastError)
     }
 
     // ── 控制 ────────────────────────────────────────────────────────────────────────────────────

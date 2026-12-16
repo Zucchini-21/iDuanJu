@@ -1047,7 +1047,7 @@ private fun DownloadAllButton(sid: String, d: HGSeriesDetail, eps: List<HGEpisod
                                 append("已入队 ${r.queued} 集")
                                 if (r.skipped > 0) append("，跳过已下载 ${r.skipped} 集")
                                 if (r.unsupported > 0) append("，${r.unsupported} 集不支持下载")
-                                if (r.failed > 0) append("，${r.failed} 集解析失败")
+                                if (r.failed > 0) append("，${r.failed} 集解析失败" + (r.lastError?.let { "：$it" } ?: ""))
                             }
                         },
                         long = true,
