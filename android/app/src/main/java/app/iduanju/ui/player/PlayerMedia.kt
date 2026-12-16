@@ -31,49 +31,91 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import app.iduanju.IdjApp
-import app.iduanju.core.cms.MacCMS
 import app.iduanju.core.hls.RoUdPng
 import app.iduanju.core.hongguo.HGNet
 import app.iduanju.core.hongguo.HGStreamKind
 import app.iduanju.core.hongguo.HGSubtitle
-import app.iduanju.core.tvbox.TVBoxNet
-import app.iduanju.core.tvbox.TVBoxUrl
-import app.iduanju.tvbox.LanNetworkBinding
-import app.iduanju.tvbox.TVBoxMediaGuard
+import app.iduanju.core.util.NetGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import okhttp3.ConnectionPool
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.net.InetAddress
 import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+
+internal class PlayerLanRefused(host: String) : UnknownHostException("不允许访问内网地址（$host）")
+
+private object PlayerLanGuard : okhttp3.Interceptor, Dns {
+    private fun allowed(a: InetAddress) = !a.isLoopbackAddress && !NetGuard.isBlockedIP(a.hostAddress.orEmpty())
+
+    override fun lookup(hostname: String): List<InetAddress> =
+        Dns.SYSTEM.lookup(hostname).filter { allowed(it) }.ifEmpty { throw PlayerLanRefused(hostname) }
+
+    override fun intercept(chain: okhttp3.Interceptor.Chain): Response {
+        val h = chain.request().url.host
+        if (h == "localhost" || h.startsWith("127.") || h == "::1") throw PlayerLanRefused(h)
+        if (NetGuard.isIPLiteral(h) && !allowed(InetAddress.getByName(h))) throw PlayerLanRefused(h)
+        return chain.proceed(chain.request())
+    }
+}
+
+private object LanDirectProxySelector : ProxySelector() {
+    override fun select(uri: URI?): List<Proxy> {
+        val h = uri?.host?.trim('[', ']')?.lowercase().orEmpty()
+        val isLocal = h == "localhost" || h.endsWith(".local") || h.endsWith(".localhost") ||
+            (NetGuard.isIPLiteral(h) && NetGuard.isBlockedIP(h))
+        if (isLocal) return listOf(Proxy.NO_PROXY)
+        return runCatching { getDefault()?.select(uri) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(Proxy.NO_PROXY)
+    }
+    override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+        runCatching { getDefault()?.connectFailed(uri, sa, ioe) }
+    }
+}
 
 /** One HTTP client for everything the player fetches (playlists, media, keys, subtitles), so connections are reused. */
 internal object PlayerHttp {
+    const val DEFAULT_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     private val direct = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .connectionPool(ConnectionPool(8, 3, TimeUnit.MINUTES))
         .retryOnConnectionFailure(true)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
-    private val system = direct.newBuilder().proxySelector(TVBoxNet.LAN_DIRECT_PROXY_SELECTOR).build()
-    private fun guarded(c: OkHttpClient) = c.newBuilder().dns(TVBoxMediaGuard).addNetworkInterceptor(TVBoxMediaGuard).build()
+    private val system = direct.newBuilder().proxySelector(LanDirectProxySelector).build()
+    private fun guarded(c: OkHttpClient) = c.newBuilder().dns(PlayerLanGuard).addNetworkInterceptor(PlayerLanGuard).build()
     private val guardedDirect by lazy { guarded(direct) }
     private val guardedSystem by lazy { guarded(system) }
     val client: OkHttpClient get() = if (HGNet.playerUsesSystemProxy) system else direct
-    /** [lan] = false: never into the local network (TVBox configs without that permission). */
-    fun client(lan: Boolean, targetUrl: String? = null): OkHttpClient {
-        val baseClient = if (lan) client else if (HGNet.playerUsesSystemProxy) guardedSystem else guardedDirect
-        if (lan && !targetUrl.isNullOrBlank() && TVBoxNet.isPrivateAddress(targetUrl) && !TVBoxNet.isLoopback(TVBoxUrl.host(targetUrl))) {
-            val sf = runCatching { LanNetworkBinding.socketFactory(IdjApp.instance, preferPhysical = false) }.getOrNull()
-            if (sf != null) return direct.newBuilder().socketFactory(sf).build()
-        }
-        return baseClient
-    }
+    /** [lan] = false: never into the local network. */
+    fun client(lan: Boolean, targetUrl: String? = null): OkHttpClient =
+        if (lan) client else if (HGNet.playerUsesSystemProxy) guardedSystem else guardedDirect
     /** Same pool with a short overall limit (sniffing). */
     fun quick(lan: Boolean, ms: Long, targetUrl: String? = null): OkHttpClient =
         client(lan, targetUrl).newBuilder().callTimeout(ms, TimeUnit.MILLISECONDS).build()
+
+    private fun readCapped(input: InputStream, max: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16_384)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > max) throw IOException("播放列表过大")
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
 
     /**
      * A playlist and nothing else: many addresses only mention `m3u8`, and what answers may be the whole film or a stream that
@@ -86,7 +128,7 @@ internal object PlayerHttp {
             val start = String(peek, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t')
             if (!start.startsWith("#EXTM3U")) throw IOException("不是播放列表")
         }
-        val raw = TVBoxNet.capped(resp.body!!.byteStream(), MAX_PLAYLIST)
+        val raw = readCapped(resp.body!!.byteStream(), MAX_PLAYLIST)
         val decoded = if (isPng) RoUdPng.unwrap(raw, MAX_PLAYLIST) else raw
         val text = String(decoded, Charsets.UTF_8)
         if (!text.trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U")) throw IOException("不是播放列表")
@@ -159,7 +201,7 @@ internal object MediaKinds {
         val until = System.nanoTime() + ms * 1_000_000
         fun request(ranged: Boolean) = Request.Builder().url(url)
             .apply { if (ranged) header("Range", "bytes=0-1023") }
-            .apply { if (headers.keys.none { it.equals("user-agent", true) }) header("User-Agent", MacCMS.UA) }
+            .apply { if (headers.keys.none { it.equals("user-agent", true) }) header("User-Agent", PlayerHttp.DEFAULT_UA) }
             .apply { PlayerHttp.safe(headers).forEach { (k, v) -> header(k, v) } }.build()
         val first = client.newCall(request(true)).execute()
         // Playlist scripts and some live servers refuse range requests outright.
@@ -235,7 +277,7 @@ internal object PlayerSources {
         val safe = PlayerHttp.safe(headers)
         // OkHttp (HTTP/2) like iOS URLSession: some CDNs behind Cloudflare 403 HttpURLConnection (HTTP/1.1 only).
         return OkHttpDataSource.Factory(PlayerHttp.client(lan, targetUrl))
-            .setUserAgent(safe.entries.firstOrNull { it.key.equals("user-agent", true) }?.value ?: MacCMS.UA)
+            .setUserAgent(safe.entries.firstOrNull { it.key.equals("user-agent", true) }?.value ?: PlayerHttp.DEFAULT_UA)
             .setDefaultRequestProperties(safe.filterKeys { !it.equals("user-agent", true) })
     }
 
