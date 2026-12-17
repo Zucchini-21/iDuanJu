@@ -35,7 +35,7 @@ import javax.crypto.spec.SecretKeySpec
  * Host side of idj1 (iOS PluginHostContext + PluginNet + PluginHTML + PluginCrypto), engine-agnostic:
  * the JS engine calls `__host(name, argsJSON)` → [handle] → JSON string (or throws [PluginException]).
  * Network: allow-listed domains / public IPv4 literals, http/https on any port, no private ranges, every redirect hop checked,
- * cookies from the plugin's own jar, ≤60 requests per call, ≤120 per minute, ≤20 MB bodies.
+ * cookies from the plugin's own jar, ≤600 requests per call, ≤1200 per minute, ≤20 MB bodies.
  */
 class PluginHost(
     val manifest: PluginManifest,
@@ -583,8 +583,8 @@ class PluginHost(
 
     companion object {
         const val DEFAULT_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-        const val MAX_REQUESTS_PER_CALL = 60
-        const val PER_MINUTE = 360
+        const val MAX_REQUESTS_PER_CALL = 600
+        const val PER_MINUTE = 1200
         const val MAX_BODY = 20 * 1024 * 1024
         const val STORAGE_LIMIT = 1 shl 20
         const val MAX_NODES = 300_000
