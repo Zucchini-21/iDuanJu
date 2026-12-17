@@ -300,6 +300,22 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
     fun resolve(ep: HGEpisode): HGResolvedVideo {
         val (_, sidRaw, eid) = parseEp(ep.vid) ?: throw ProviderException.invalid("插件剧集 id 无效")
         val o = inst.call("play", JSONObject().put("line", ep.page ?: "").put("episodeId", eid).put("id", sidRaw)) as? JSONObject ?: JSONObject()
+        fun parseSubs(raw: Any?): List<HGSubtitle> = PluginOut.objs(raw, 12).mapNotNull { sb ->
+            val su = PluginOut.url(sb.opt("url"))
+            val suri = runCatching { java.net.URI(su) }.getOrNull(); val shost = suri?.host
+            val sblocked = when {
+                suri == null || shost == null || suri.scheme !in listOf("http", "https") -> true
+                NetGuard.isIPLiteral(shost) -> NetGuard.isBlockedIP(shost.trim('[', ']'))
+                else -> inst.host.fixture == null && NetGuard.resolvesToBlocked(shost)
+            }
+            if (sblocked) null else HGSubtitle(
+                name = PluginOut.s(sb.opt("name"), 40).ifEmpty { PluginOut.s(sb.opt("label"), 40) },
+                url = su,
+                language = PluginOut.s(sb.opt("lang"), 20).ifEmpty { PluginOut.s(sb.opt("language"), 20) }.ifEmpty { null },
+                format = PluginOut.s(sb.opt("format"), 20).ifEmpty { null },
+            )
+        }
+        val topSubs = parseSubs(o.opt("subtitles"))
         val streams = PluginOut.objs(o.opt("streams"), 12).mapIndexedNotNull { i, st ->
             val u = PluginOut.url(st.opt("url"))
             val url = runCatching { java.net.URI(u) }.getOrNull(); val host = url?.host
@@ -342,7 +358,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             }
             val h = PluginOut.streamHeaders(st.opt("headers")).toMutableMap()
             if (h.keys.none { it.equals("user-agent", true) }) h["User-Agent"] = inst.host.learnedUA ?: PluginHost.DEFAULT_UA
-            HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, hlsManifest = inlineManifest)
+            HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, subtitles = parseSubs(st.opt("subtitles")).ifEmpty { topSubs }, hlsManifest = inlineManifest)
         }
         val first = streams.firstOrNull() ?: throw ProviderException.upstream("插件没有返回可播放的公网 HTTP(S) 地址")
         return HGResolvedVideo(ep.vid, first.url, streams = streams, expiresAt = o.optLong("expiresAt"),
