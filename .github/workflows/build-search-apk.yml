@@ -112,7 +112,7 @@ jobs:
                   raise SystemExit('APK ZIP integrity check failed')
               names = z.namelist()
               abis = {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}
-              if abis != {'arm64-v8a', 'armeabi-v7a'}:
+              if abis != {'arm64-v8a'}:
                   raise SystemExit(f'Unexpected native ABIs: {sorted(abis)}')
           digest = hashlib.sha256(apk.read_bytes()).hexdigest()
           pathlib.Path(str(apk) + '.sha256').write_text(f'{digest}  {apk.name}\n')
