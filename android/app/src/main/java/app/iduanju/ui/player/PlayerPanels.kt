@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Subtitles
@@ -471,6 +472,9 @@ private fun MorePanel(session: PlayerSession, ui: PlayerUi, enhance: EnhanceStat
             }
             QuickPill("音轨 / 字幕", Icons.Filled.ClosedCaption, false, Modifier.weight(1f)) {
                 ui.panel = PlayerPanel.Tracks
+            }
+            QuickPill("倍速", Icons.Filled.Speed, session.speed != 1f, Modifier.weight(1f)) {
+                ui.panel = PlayerPanel.Speed
             }
         }
         Spacer(Modifier.height(10.dp))

@@ -346,25 +346,6 @@ internal fun PortraitDockRow(
         Row(
             Modifier.height(36.dp)
                 .clip(CircleShape)
-                .background(if (speedActive) pc.accentSoft else Color.Black.copy(0.32f))
-                .border(0.7.dp, if (speedActive) pc.accentLine else Color.White.copy(0.14f), CircleShape)
-                .pressClick(0.95f, enabled = enabled, label = "倍速 $speedLabel", onClick = onSpeed)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                speedLabel,
-                color = if (speedActive) pc.accent else Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum"),
-            )
-        }
-        Row(
-            Modifier.height(36.dp)
-                .clip(CircleShape)
                 .background(if (qualityActive) pc.accentSoft else Color.Black.copy(0.32f))
                 .border(0.7.dp, if (qualityActive) pc.accentLine else Color.White.copy(0.14f), CircleShape)
                 .pressClick(0.95f, enabled = enabled, label = "画质 $qualityLabel", onClick = onQuality)
