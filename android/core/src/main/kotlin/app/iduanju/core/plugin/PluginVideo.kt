@@ -176,7 +176,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                 role = PluginOut.s(r.opt("role"), 80), intro = PluginOut.s(r.opt("intro"), 500), pluginId = pid,
             )
         }
-        val works = PluginOut.objs(o.opt("works"), 300).mapNotNull(::series).distinctBy { it.seriesId }
+        val works = PluginOut.objs(o.opt("works"), 10000).mapNotNull(::series).distinctBy { it.seriesId }
         val total = maxOf(o.optInt("total", 0), works.size)
         return HGActorProfile(actor, related) to HGActorWorks(works, total)
     }
@@ -231,7 +231,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val epLabel = PluginOut.s(o.opt("episodeLabel"), 40)
         val isListMode = PluginOut.s(o.opt("mode"), 20).equals("list", ignoreCase = true)
         val nested = if (isListMode) {
-            PluginOut.objs(o.opt("items"), 2000).mapNotNull(::series).distinctBy { it.seriesId }
+            PluginOut.objs(o.opt("items"), 10000).mapNotNull(::series).distinctBy { it.seriesId }
         } else emptyList()
         val rawNestedTotal = if (isListMode) maxOf(o.optInt("total", 0), o.optInt("totalCount", 0)) else 0
         val nestedTotal = if (isListMode) maxOf(rawNestedTotal, nested.size) else 0
