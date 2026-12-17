@@ -21,7 +21,7 @@ android {
         targetSdk = 35
         versionCode = 134
         versionName = "1.0.34-android"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") }
         // Never offer official-package updates to either isolated QA package.
         buildConfigField(
             "boolean",
@@ -50,7 +50,9 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (hasDistributionKeystore) "distribution" else "debug")
             when (providers.gradleProperty("idjIsolatedQa").orNull) {
                 "true" -> {
@@ -117,7 +119,6 @@ dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui:1.9.4")
-    implementation("androidx.compose.ui:ui-tooling-preview:1.9.4")
     implementation("androidx.compose.foundation:foundation:1.9.4")
     implementation("androidx.compose.animation:animation:1.9.4")
     implementation("androidx.compose.runtime:runtime:1.9.4")
