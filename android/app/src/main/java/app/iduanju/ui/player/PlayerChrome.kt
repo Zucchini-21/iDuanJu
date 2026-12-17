@@ -262,6 +262,8 @@ private fun PortraitDock(session: PlayerSession, ui: PlayerUi, enabled: Boolean,
         episodesActive = ui.panel == PlayerPanel.Episodes,
         speedLabel = speedText(activeSpeed),
         speedActive = speedActive,
+        qualityLabel = session.quality?.takeIf { it.length <= 8 } ?: session.tags.res ?: "画质",
+        qualityActive = ui.panel == PlayerPanel.Quality,
         danmakuCapable = dm,
         danmakuOn = ui.danmaku,
         enabled = enabled,
@@ -272,6 +274,7 @@ private fun PortraitDock(session: PlayerSession, ui: PlayerUi, enabled: Boolean,
         },
         onEpisodes = { ui.toggle(PlayerPanel.Episodes) },
         onSpeed = { ui.toggle(PlayerPanel.Speed) },
+        onQuality = { ui.toggle(PlayerPanel.Quality) },
         onDanmaku = {
             if (dm) {
                 ui.applyDanmaku(!ui.danmaku)
@@ -290,6 +293,8 @@ internal fun PortraitDockRow(
     episodesActive: Boolean,
     speedLabel: String,
     speedActive: Boolean,
+    qualityLabel: String = "画质",
+    qualityActive: Boolean = false,
     danmakuCapable: Boolean,
     danmakuOn: Boolean,
     enabled: Boolean,
@@ -297,6 +302,7 @@ internal fun PortraitDockRow(
     onTogglePlay: () -> Unit,
     onEpisodes: () -> Unit,
     onSpeed: () -> Unit,
+    onQuality: () -> Unit = {},
     onDanmaku: () -> Unit,
     onOrientation: () -> Unit,
     modifier: Modifier = Modifier,
@@ -354,6 +360,24 @@ internal fun PortraitDockRow(
                 maxLines = 1,
                 softWrap = false,
                 style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        Row(
+            Modifier.height(36.dp)
+                .clip(CircleShape)
+                .background(if (qualityActive) pc.accentSoft else Color.Black.copy(0.32f))
+                .border(0.7.dp, if (qualityActive) pc.accentLine else Color.White.copy(0.14f), CircleShape)
+                .pressClick(0.95f, enabled = enabled, label = "画质 $qualityLabel", onClick = onQuality)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                qualityLabel,
+                color = if (qualityActive) pc.accent else Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
             )
         }
         CircleBtn(
