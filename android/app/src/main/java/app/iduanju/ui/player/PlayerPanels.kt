@@ -476,6 +476,9 @@ private fun MorePanel(session: PlayerSession, ui: PlayerUi, enhance: EnhanceStat
             QuickPill("倍速", Icons.Filled.Speed, session.speed != 1f, Modifier.weight(1f)) {
                 ui.panel = PlayerPanel.Speed
             }
+            QuickPill(if (ui.danmaku) "弹幕开" else "弹幕关", Icons.Filled.Subtitles, ui.danmaku, Modifier.weight(1f)) {
+                if (session.danmakuCapable) { ui.applyDanmaku(!ui.danmaku); session.hint = if (ui.danmaku) "弹幕：开启" else "弹幕：关闭" }
+            }
         }
         Spacer(Modifier.height(10.dp))
     }
