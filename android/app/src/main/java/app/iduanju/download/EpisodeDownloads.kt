@@ -221,7 +221,7 @@ object EpisodeDownloads {
         }
         return Playable(
             uri = e.uri, quality = e.quality, codec = e.codec, encrypted = false,
-            hls = kind == MediaKind.Hls, headers = e.headers, kind = kind, lan = e.lan, cacheKey = e.id,
+            hls = kind == MediaKind.Hls, headers = e.headers, kind = kind, lan = e.lan, cacheKey = if (kind == MediaKind.Progressive) e.id else null,
         )
     }
 
@@ -293,7 +293,7 @@ object EpisodeDownloads {
                         saveMeta(app)
                         val request = DownloadRequest.Builder(id, Uri.parse(s.url))
                             .setMimeType(mime)
-                            .setCustomCacheKey(id)
+                            .apply { if (kind == MediaKind.Progressive) setCustomCacheKey(id) }
                             .setData("${detail.title} 第${ep.ep}集".toByteArray(Charsets.UTF_8))
                             .build()
                         DownloadService.sendAddDownload(app, EpisodeDownloadService::class.java, request, false)
