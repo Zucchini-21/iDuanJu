@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
  * "direct:…" → inline video block).
  */
 object Catalog {
-    private const val DETAIL_TTL_MS = 5 * 60_000L
+    private const val DETAIL_TTL_MS = 30 * 60_000L
     private val coverAlternatives = android.util.LruCache<String, List<String>>(512)
     private val previewHints = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
     private val channelHints = java.util.concurrent.ConcurrentHashMap<String, LiveChannelKey>()

@@ -254,6 +254,13 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
             if (scroll.maxValue > 0) app.iduanju.data.Catalog.detailScroll[seriesId] = v
         }
     }
+    LaunchedEffect(d?.seriesId) {
+        val target = app.iduanju.data.Catalog.detailScroll[activeSid] ?: 0
+        if (d != null && target > 0 && scroll.value == 0) {
+            kotlinx.coroutines.delay(50)
+            scroll.scrollTo(target.coerceAtMost(scroll.maxValue))
+        }
+    }
     LaunchedEffect(scroll.value, scroll.maxValue, d?.nestedHasMore, d?.nestedItems?.size, nestedLoadingMore, nestedLoadError) {
         val cur = d
         if (cur != null && cur.nestedHasMore && !nestedLoadingMore && nestedLoadError == null &&
