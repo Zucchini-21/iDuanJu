@@ -148,7 +148,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
     val ia = IdjApp.instance
     val lib = ia.library
     var activeSid by remember(seriesId) { mutableStateOf(seriesId) }
-    var d by remember(seriesId) { mutableStateOf<HGSeriesDetail?>(null) }
+    var d by remember(seriesId) { mutableStateOf<HGSeriesDetail?>(app.iduanju.data.Catalog.peekDetail(seriesId)) }
     var err by remember(seriesId) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var switchSourceOpen by remember { mutableStateOf(false) }
@@ -247,7 +247,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
         val ep = eps.firstOrNull { it.ep == resume?.episodeNumber } ?: eps.first()
         app.iduanju.ui.player.EpisodeCache.warm(ep, lib.preferredQuality(activeSid))
     }
-    val scroll = rememberScrollState()
+    val scroll = rememberSaveable(seriesId, saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }
     LaunchedEffect(scroll.value, scroll.maxValue, d?.nestedHasMore, d?.nestedItems?.size, nestedLoadingMore, nestedLoadError) {
         val cur = d
         if (cur != null && cur.nestedHasMore && !nestedLoadingMore && nestedLoadError == null &&

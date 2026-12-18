@@ -116,6 +116,10 @@ object Catalog {
 
     private inline fun <T> friendly(f: () -> T): T = try { f() } catch (e: PluginException) { throw ProviderException(e.friendly) }
 
+    /** Synchronous cache peek so a returning detail page has content on the first frame. */
+    fun peekDetail(sid: String): HGSeriesDetail? =
+        detailCache[sid]?.takeIf { System.currentTimeMillis() - it.second < DETAIL_TTL_MS }?.first
+
     private fun cachedDetail(sid: String): HGSeriesDetail? {
         val hit = detailCache[sid] ?: return null
         if (System.currentTimeMillis() - hit.second < DETAIL_TTL_MS &&
