@@ -116,6 +116,9 @@ object Catalog {
 
     private inline fun <T> friendly(f: () -> T): T = try { f() } catch (e: PluginException) { throw ProviderException(e.friendly) }
 
+    /** Detail scroll positions by seriesId, kept for the process lifetime. */
+    val detailScroll = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     /** Synchronous cache peek so a returning detail page has content on the first frame. */
     fun peekDetail(sid: String): HGSeriesDetail? =
         detailCache[sid]?.takeIf { System.currentTimeMillis() - it.second < DETAIL_TTL_MS }?.first

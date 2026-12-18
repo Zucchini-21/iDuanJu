@@ -248,7 +248,12 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
         val ep = eps.firstOrNull { it.ep == resume?.episodeNumber } ?: eps.first()
         app.iduanju.ui.player.EpisodeCache.warm(ep, lib.preferredQuality(activeSid))
     }
-    val scroll = rememberSaveable(seriesId, saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }
+    val scroll = remember(seriesId) { androidx.compose.foundation.ScrollState(app.iduanju.data.Catalog.detailScroll[seriesId] ?: 0) }
+    LaunchedEffect(scroll, seriesId) {
+        androidx.compose.runtime.snapshotFlow { scroll.value }.collect { v ->
+            if (scroll.maxValue > 0) app.iduanju.data.Catalog.detailScroll[seriesId] = v
+        }
+    }
     LaunchedEffect(scroll.value, scroll.maxValue, d?.nestedHasMore, d?.nestedItems?.size, nestedLoadingMore, nestedLoadError) {
         val cur = d
         if (cur != null && cur.nestedHasMore && !nestedLoadingMore && nestedLoadError == null &&
