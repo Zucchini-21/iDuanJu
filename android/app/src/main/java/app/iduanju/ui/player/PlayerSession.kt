@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -164,8 +165,13 @@ class PlayerSession internal constructor(
     /** Episodes of the current line (the default line's when the title has one). */
     val episodes: List<HGEpisode> get() = line?.episodes?.takeIf { it.isNotEmpty() } ?: detail?.episodes.orEmpty()
     val episode: HGEpisode? get() = episodes.getOrNull(epIndex)
+    private val livePlugin: Boolean = app.iduanju.core.plugin.PluginVideo.pluginId(seriesId)?.let { pid ->
+        val store = IdjApp.instance.plugins
+        store.plugins.firstOrNull { it.id == pid }?.type == "live" ||
+            store.manifest(pid)?.type == app.iduanju.core.plugin.PluginType.live
+    } == true
     /** A live channel list: episodes are channels, navigation wraps around, nothing is resumed. */
-    val channelList: Boolean get() = detail?.isLive == true
+    val channelList: Boolean get() = detail?.isLive == true || livePlugin
     /** Playing the live signal: no time line, speed or seeking. */
     val live: Boolean get() = channelList
     val hasPrev: Boolean get() = if (channelList) episodes.size > 1 else epIndex > 0
@@ -237,6 +243,15 @@ class PlayerSession internal constructor(
     /** Set when the final episode ends (播完连刷推荐). */
     var ended by mutableStateOf(false)
         internal set
+    /** Monotonic episode-transition sequence observed by [DanmakuOverlay] to preserve continuous stage time. */
+    var transitionSeq by mutableIntStateOf(0)
+        private set
+    /** True when the most recent transition was a gapless auto-advance (ep N → ep N+1). */
+    var lastTransitionSeamless by mutableStateOf(false)
+        private set
+    /** Duration (seconds) of the episode just completed before a seamless auto-advance. */
+    var previousEpisodeDurationSec by mutableDoubleStateOf(0.0)
+        private set
 
     /** The video-effect pipeline failed: the screen turns enhancement off and returns true to resume in place. */
     internal var onEffectFailure: () -> Boolean = { false }
@@ -450,6 +465,8 @@ class PlayerSession internal constructor(
         moveTo(index)
     }
 
+    private fun mediaIdFor(line: Int, index: Int, ep: HGEpisode): String = "ep:$line:$index:${ep.vid}"
+
     /** Live lists wrap around. */
     fun neighbour(step: Int): Int? {
         val n = episodes.size
@@ -465,8 +482,19 @@ class PlayerSession internal constructor(
     private fun fixtureStartIndex(startEp: Int): Int =
         if (seriesId.startsWith(PlayerFixture.TV_PREFIX)) episodes.indexOfFirst { it.ep == startEp }.coerceAtLeast(0) else startEp.coerceIn(0, 47)
 
-    private fun moveTo(index: Int, positionMs: Long? = null) {
-        if (epIndex >= 0 && epIndex != index) centerSuppressed = true
+    private fun moveTo(
+        index: Int,
+        positionMs: Long? = null,
+        seamlessAuto: Boolean = false,
+        prevDurSec: Double = 0.0,
+    ) {
+        val changingEp = epIndex >= 0 && epIndex != index
+        if (changingEp) {
+            centerSuppressed = true
+            previousEpisodeDurationSec = if (seamlessAuto) prevDurSec else 0.0
+            lastTransitionSeamless = seamlessAuto
+            transitionSeq++
+        }
         val switching = epIndex >= 0
         epIndex = index
         watchedMs[0] = 0L
@@ -476,7 +504,7 @@ class PlayerSession internal constructor(
         ended = false
         holding = false
         holdLocked = false
-        load(positionMs = positionMs, switching = switching)
+        load(positionMs = positionMs, switching = switching, seamlessAuto = seamlessAuto)
     }
 
     private fun resetAttempts() {
@@ -566,7 +594,14 @@ class PlayerSession internal constructor(
         return if (sameEpisode && r.seconds > 3 && r.fraction < 0.95f) (r.seconds * 1000).toLong() else 0L
     }
 
-    private fun load(positionMs: Long?, forced: HGStream? = null, forceResolve: Boolean = false, forceSniff: Boolean = false, switching: Boolean = false) {
+    private fun load(
+        positionMs: Long?,
+        forced: HGStream? = null,
+        forceResolve: Boolean = false,
+        forceSniff: Boolean = false,
+        switching: Boolean = false,
+        seamlessAuto: Boolean = false,
+    ) {
         loadJob?.cancel(); watchJob?.cancel(); stallJob?.cancel(); prefetchJob?.cancel(); streamsJob?.cancel()
         val ep = episode ?: return
         EpisodeCache.abandon(ep.vid)
@@ -574,7 +609,7 @@ class PlayerSession internal constructor(
         steadyMs = 0L; stillMs = 0L
         error = null
         firstFrame = false
-        if (switching) shade = true
+        if (switching && !seamlessAuto) shade = true
         clock.reset()
         seekExtractor.setSource(null)
         // Pause instead of stop(): the decoder stays allocated and is reused for the next media.
@@ -600,6 +635,7 @@ class PlayerSession internal constructor(
                     play(ep, quick, startAt)
                     return@launch
                 }
+                if (switching) shade = true
                 status = if (live) "正在连接…" else "取流中…"
                 // Episode 1 of a 播完连刷推荐 drama is usually already prepared; fall back to a fresh resolve on any failure.
                 val prepared = if (useVidCache && forced == null && !forceResolve && !channelList) PlayerNextDrama.takePrepared(ep.vid)?.let { pre ->
@@ -643,7 +679,7 @@ class PlayerSession internal constructor(
         if (!p.uri.startsWith("$CENC_SCHEME://")) seekExtractor.setSource(p.uri, p.headers, p.hls || channelList)
         p.note?.let { android.util.Log.i("IDJ", "hls: $it") }
         CencStore.focus(p.uri.takeIf { it.startsWith("$CENC_SCHEME://") }?.removePrefix("$CENC_SCHEME://"))
-        val source = PlayerSources.create(ctx, p)
+        val source = PlayerSources.create(ctx, p, mediaId = mediaIdFor(lineIndex, epIndex, ep))
         if (startAt > 0L) player.setMediaSource(source, startAt) else player.setMediaSource(source)
         mediaReady = true
         player.setPlaybackSpeed(if (live) 1f else if (holding || holdLocked) holdSpeed else speed)
@@ -681,18 +717,29 @@ class PlayerSession internal constructor(
         tags = TechTags.from(player, quality)
     }
 
-    /** Next episodes: resolved, opened and their first bytes local, without a second player or decoder. */
+    /** Next episodes: resolved, opened and their first bytes local, plus danmaku prefetch. */
     private fun prefetch(ep: HGEpisode) {
         if (channelList || queued || fixture || (tvPlayback && multiLine) || !IdjApp.instance.settings.prefetchEnabled) return
         val index = epIndex
         prefetchJob = scope.launch {
-            delay(3_000)
-            while (!firstFrame) delay(500)
+            delay(if (clock.dur > 15 * 60_000L) 3_000L else 1_500L)
+            while (!firstFrame) delay(300)
             val long = clock.dur > 15 * 60_000L
             // Long titles: only near the end, so a signed address does not expire before it is used.
             while (long && clock.dur - clock.pos > 90_000L) delay(2_000)
+            if (epIndex != index) return@launch
             val prefer = lib.preferredQuality(seriesId)
-            episodes.getOrNull(index + 1)?.let { EpisodeCache.preload(it, prefer) }
+            val nextEp = episodes.getOrNull(index + 1)
+            if (nextEp != null) {
+                val lan = stream?.lan ?: true
+                // Prefetch i+1 danmaku concurrently with video preload so transitions have zero danmaku delay.
+                DanmakuCache.prefetch(seriesId, nextEp.vid, EpisodeCache.peekResolved(nextEp)?.danmaku, lan)
+                EpisodeCache.preload(nextEp, prefer)
+                if (epIndex != index) return@launch
+                EpisodeCache.peekResolved(nextEp)?.danmaku?.let { extUrl ->
+                    DanmakuCache.prefetch(seriesId, nextEp.vid, extUrl, lan)
+                }
+            }
             if (!long && seriesId.all { it.isDigit() }) {
                 delay(4_500)
                 if (epIndex == index) episodes.getOrNull(index + 2)?.let { EpisodeCache.warm(it, prefer) }
@@ -779,7 +826,7 @@ class PlayerSession internal constructor(
         if (liveRetries >= 3) { fail("信号源暂时不可用"); return }
         liveRetries++
         hint = "正在重新连接…"
-        load(null, forced = stream)
+        load(null, forced = stream, forceResolve = true)
     }
 
     /** Next quality of this line, then the next line; at most three automatic switches per episode. */
@@ -953,8 +1000,18 @@ class PlayerSession internal constructor(
         val n = episodes.size
         if (epIndex + 1 < n) {
             if (autoNext) {
-                handoff = episodes.getOrNull(epIndex + 1)?.vid?.let { EpisodeCache.peekFirstFrame(it) }
-                next()
+                val prevEp = episode
+                val prevDurMs = clock.dur.takeIf { it > 0L } ?: ((prevEp?.duration ?: 0) * 1000L)
+                val prevDurSec = (prevDurMs / 1000.0).takeIf { it > 0.5 }
+                    ?: (prevEp?.duration?.toDouble()?.takeIf { it > 0.5 } ?: 0.0)
+                if (prevEp != null && epIndex >= 0) {
+                    recordEpisodeProgress(epIndex, prevEp, prevDurMs, prevDurMs, force = true)
+                }
+                val nextIndex = epIndex + 1
+                val nextEp = episodes[nextIndex]
+                val preloaded = EpisodeCache.peek(nextEp.vid) != null
+                handoff = if (preloaded) null else EpisodeCache.peekFirstFrame(nextEp.vid)
+                moveTo(nextIndex, positionMs = 0L, seamlessAuto = true, prevDurSec = prevDurSec)
             }
         } else if (n > 0) {
             ended = true
@@ -994,11 +1051,12 @@ class PlayerSession internal constructor(
     }
 
     fun applySpeed(value: Float) {
+        if (live) return
         speed = value
         holdLocked = false
         holding = false
         PlayerPrefs.setSpeed(ctx, value)
-        if (!live) player.setPlaybackSpeed(value)
+        player.setPlaybackSpeed(value)
     }
 
     fun startHold(initial: Float = 2f) {
@@ -1045,7 +1103,10 @@ class PlayerSession internal constructor(
         hint = if (muted) "已静音" else "已取消静音"
     }
 
-    fun applyAutoNext(on: Boolean) { autoNext = on; PlayerPrefs.setAutoNext(ctx, on) }
+    fun applyAutoNext(on: Boolean) {
+        autoNext = on
+        PlayerPrefs.setAutoNext(ctx, on)
+    }
 
     fun setSleep(mode: Int, quiet: Boolean = false) {
         sleepMode = mode
@@ -1135,15 +1196,22 @@ class PlayerSession internal constructor(
         if (queued || seriesId == PlayerFixture.COLOR_BARS) return
         val d = detail ?: return
         val ep = episode ?: return
-        val now = System.currentTimeMillis()
         if (d.isLive) {
-            lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, 0.0, 0.0, now, ep.title, ep.page.orEmpty()))
+            lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, 0.0, 0.0, System.currentTimeMillis(), ep.title.ifBlank { d.title }, ep.page.orEmpty()))
             return
         }
         if (!mediaReady || !(firstFrame || player.playbackState == Player.STATE_READY)) return
         val pos = runCatching { player.currentPosition }.getOrDefault(clock.pos).coerceAtLeast(0L)
         val dur = runCatching { player.duration.coerceAtLeast(0L) }.getOrDefault(clock.dur)
-        lib.record(WatchProgress(seriesId, d.title, d.cover, epIndex, ep.ep, pos / 1000.0, dur / 1000.0, now))
+        recordEpisodeProgress(epIndex, ep, pos, dur, force)
+    }
+
+    private fun recordEpisodeProgress(index: Int, ep: HGEpisode, pos: Long, dur: Long, force: Boolean) {
+        if (queued || seriesId == PlayerFixture.COLOR_BARS) return
+        val d = detail ?: return
+        if (d.isLive) return
+        val now = System.currentTimeMillis()
+        lib.record(WatchProgress(seriesId, d.title, d.cover, index, ep.ep, pos / 1000.0, dur / 1000.0, now))
         val pluginEp = app.iduanju.core.plugin.PluginVideo.parseEp(ep.vid)
         if (pluginEp != null && pos > 0L) {
             val (pid, rawSid, rawEid) = pluginEp

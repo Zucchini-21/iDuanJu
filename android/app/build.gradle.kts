@@ -19,8 +19,8 @@ android {
         applicationId = "app.iduanju"
         minSdk = MIN_SDK_VERSION
         targetSdk = 35
-        versionCode = 134
-        versionName = "1.0.34-android"
+        versionCode = 136
+        versionName = "1.0.36-android"
         ndk { abiFilters += listOf("arm64-v8a") }
         // Never offer official-package updates to either isolated QA package.
         buildConfigField(
@@ -94,6 +94,9 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // 推荐插件: the same .idjplugin bundles the iOS app ships (STV/Resources/Plugins), copied at build time
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/idj-assets"))
+}
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
 }
 val copyBundledPlugins by tasks.registering {
     val srcDir = rootProject.file("../STV/Resources/Plugins")

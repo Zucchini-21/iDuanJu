@@ -34,10 +34,16 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
         .okHttpClient {
             okhttp3.OkHttpClient.Builder().addInterceptor(app.iduanju.huangguo.CoverDecryptInterceptor).build()
         }
+        .diskCache {
+            coil.disk.DiskCache.Builder()
+                .directory(cacheDir.resolve("image_cache"))
+                .maxSizeBytes(128L * 1024 * 1024)
+                .build()
+        }
         .components {
             add(app.iduanju.plugin.PluginImageFetcher.Factory())
         }
-        .crossfade(true).build()
+        .crossfade(false).build()
 
     override fun onCreate() {
         super.onCreate()
