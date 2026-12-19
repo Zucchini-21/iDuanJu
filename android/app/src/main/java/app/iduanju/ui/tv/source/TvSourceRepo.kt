@@ -22,6 +22,7 @@ abstract class TvSource(val id: String, val name: String) {
     /** 全部分类（首页子榜 Chip、找剧的片源 / 子榜行）。 */
     abstract val categories: List<VideoCategory>
     open suspend fun loadBoards(): List<TvBoard> = boards
+    open val supportsSearch: Boolean = true
     abstract suspend fun rank(boardId: String, page: Int = 1, offset: Int? = null, sessionId: String? = null, seenIds: List<String> = emptyList()): HGPage
     abstract suspend fun filterPanel(genre: String = ""): HGPanel
     abstract suspend fun filteredList(filterIds: List<String>, offset: Int = 0, sessionId: String? = null, seenIds: List<String> = emptyList()): HGPage
@@ -51,6 +52,9 @@ class PluginTvSource(private val installed: app.iduanju.plugin.PluginStore.Insta
         if (provider.categories.isEmpty()) provider.list("", 1)
         boardsOf(provider.categories)
     }
+
+    override val supportsSearch: Boolean
+        get() = app.iduanju.plugin.PluginStore.isVodType(installed.type) || IdjApp.instance.plugins.hasCapability(id, "search")
 
     override suspend fun rank(boardId: String, page: Int, offset: Int?, sessionId: String?, seenIds: List<String>): HGPage =
         withContext(Dispatchers.IO) { plugin().listBoard(boardId, page, offset, sessionId, seenIds) }

@@ -22,6 +22,11 @@ class SettingsStore(ctx: Context) {
         private set
     var showNovelTab by mutableStateOf(sp.getBoolean("stv.home.showNovel", true))
         private set
+    var autoRefreshSubscriptions by mutableStateOf(sp.getBoolean(KEY_AUTO_REFRESH_SUBS, true))
+        private set
+    var lastAutoRefreshSubsAt: Long
+        get() = sp.getLong(KEY_LAST_AUTO_REFRESH_SUBS_AT, 0L)
+        set(v) { sp.edit().putLong(KEY_LAST_AUTO_REFRESH_SUBS_AT, v.coerceAtLeast(0L)).apply() }
     private val adultState = mutableStateOf(sp.getBoolean("gate.adult", false))
     /** Compose state so home / search / 漫画 re-filter as soon as the gate changes in 我的. */
     var adultUnlocked: Boolean
@@ -44,6 +49,10 @@ class SettingsStore(ctx: Context) {
 
     fun updateShowMangaTab(on: Boolean) { showMangaTab = on; sp.edit().putBoolean("stv.home.showManga", on).apply() }
     fun updateShowNovelTab(on: Boolean) { showNovelTab = on; sp.edit().putBoolean("stv.home.showNovel", on).apply() }
+    fun updateAutoRefreshSubscriptions(on: Boolean) {
+        autoRefreshSubscriptions = on
+        sp.edit().putBoolean(KEY_AUTO_REFRESH_SUBS, on).apply()
+    }
     fun isLiveFavorite(name: String): Boolean = name.isNotEmpty() && name in liveFavoriteChannels
     fun toggleLiveFavorite(name: String) {
         if (name.isEmpty()) return
@@ -114,6 +123,7 @@ class SettingsStore(ctx: Context) {
     fun reloadFromPrefs() {
         showMangaTab = sp.getBoolean("stv.home.showManga", true)
         showNovelTab = sp.getBoolean("stv.home.showNovel", true)
+        autoRefreshSubscriptions = sp.getBoolean(KEY_AUTO_REFRESH_SUBS, true)
         adultState.value = sp.getBoolean("gate.adult", false)
         liveFavoriteChannels = readStringList(KEY_LIVE_FAVORITES).toSet()
         homeOrder = readStringList(KEY_HOME_ORDER)
@@ -357,6 +367,8 @@ class SettingsStore(ctx: Context) {
         private const val KEY_HOME_ALIASES = "stv.home.sourceAliases"
         private const val KEY_PINNED_SEARCH = "stv.search.pinnedSources"
         private const val KEY_LIVE_FAVORITES = "stv.live.favChannels"
+        const val KEY_AUTO_REFRESH_SUBS = "stv.plugins.autoRefreshSubs"
+        const val KEY_LAST_AUTO_REFRESH_SUBS_AT = "stv.plugins.lastAutoRefreshSubsAt"
 
         fun normalizeHomeKey(raw: String): String {
             val t = raw.trim()
