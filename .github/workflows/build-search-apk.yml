@@ -105,7 +105,7 @@ jobs:
           if len(digests) != 1 or digests[0].replace(':', '').upper() != expected:
               raise SystemExit('APK signer certificate does not match the fixed QA5 certificate')
           badging = pathlib.Path(str(apk) + '.badging.txt').read_text()
-          if not re.search(r"^package: name='app\.iduanju\.legadoport' versionCode='134' versionName='1\.0\.34-android'", badging, re.M):
+          if not re.search(r"^package: name='app\.iduanju\.legadoport' versionCode='136' versionName='1\.0\.36-android'", badging, re.M):
               raise SystemExit('Unexpected QA package/version; QA5 upgrade identity must be preserved')
           with zipfile.ZipFile(apk) as z:
               if z.testzip() is not None:
