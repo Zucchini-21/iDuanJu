@@ -110,7 +110,6 @@ internal fun TopBar(
                             Text(label, color = Color.White.copy(0.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(8.dp))
                         }
-                        if (session.multiLine) { LinePill(session, enabled) { ui.toggle(PlayerPanel.Quality) }; Spacer(Modifier.width(8.dp)) }
                         StatusBadges(session.tags, enhance.enhanceOn, enhance.hdrOn, nativeRange, enabled) { ui.toggle(PlayerPanel.More) }
                     }
                 }
@@ -191,7 +190,7 @@ internal fun BottomConsole(
                 SkipIntro(session, enabled)
             }
             Spacer(Modifier.height(4.dp))
-            MetaRow(session, ui, label, enabled)
+            MetaRow(session)
             Spacer(Modifier.height(8.dp))
         }
         Column(Modifier.fillMaxWidth()
@@ -401,9 +400,9 @@ private fun SkipIntro(session: PlayerSession, enabled: Boolean) {
     if (show) LandChip(Icons.Filled.SkipNext, "跳过片头", null, false, enabled) { session.seekTo(15_000) }
 }
 
-/** Source label · season · episode · current line. */
+/** Source label · season. Line selection lives in the quality panel. */
 @Composable
-private fun MetaRow(session: PlayerSession, ui: PlayerUi, label: String, enabled: Boolean) {
+private fun MetaRow(session: PlayerSession) {
     val d = session.detail ?: return
     val season = remember(d.relatedSeries, d.seriesId) {
         val ss = d.relatedSeries
@@ -417,20 +416,7 @@ private fun MetaRow(session: PlayerSession, ui: PlayerUi, label: String, enabled
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White.copy(0.16f)).padding(horizontal = 7.dp, vertical = 2.dp))
             Spacer(Modifier.width(8.dp))
         }
-        season?.let { Text("$it · ", color = Color.White.copy(0.72f), fontSize = 13.sp) }
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-        if (session.multiLine) { Spacer(Modifier.width(8.dp)); LinePill(session, enabled) { ui.toggle(PlayerPanel.Quality) } }
-    }
-}
-
-/** Current 线路; opens the quality panel. */
-@Composable
-private fun LinePill(session: PlayerSession, enabled: Boolean, onClick: () -> Unit) {
-    val name = session.line?.name?.ifBlank { null } ?: "线路 ${session.currentLineIndex + 1}"
-    Row(Modifier.clip(RoundedCornerShape(6.dp)).background(IdjDarkColors.accent.copy(0.20f)).pressClick(0.96f, enabled = enabled, label = "线路 $name", onClick = onClick)
-        .padding(start = 7.dp, end = 3.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, color = IdjDarkColors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 108.dp))
-        Icon(Icons.Filled.ExpandMore, null, Modifier.size(14.dp), tint = IdjDarkColors.accent)
+        season?.let { Text(it, color = Color.White.copy(0.72f), fontSize = 13.sp) }
     }
 }
 
