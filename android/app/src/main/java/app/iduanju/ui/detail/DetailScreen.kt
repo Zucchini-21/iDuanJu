@@ -408,7 +408,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                 if (meta.isNotEmpty()) Text(meta, color = c.secondary, fontSize = 13.5.sp)
                                 InlineStatsRow(dd)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (dd.blocks.isEmpty() && dd.nestedItems.isEmpty()) {
+                                    if ((dd.blocks.isEmpty() || eps.isNotEmpty()) && dd.nestedItems.isEmpty()) {
                                         if (dd.isUpcoming) {
                                             PrimaryReserveButton(activeSid, dd, Modifier.weight(1f), height = 48.dp)
                                         } else {
@@ -485,17 +485,20 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                 horizontalPadding = 24.dp,
                                 onOpenSeries = onOpenSeries,
                             )
-                        } else if (dd.blocks.isNotEmpty()) {
-                            RichDetailBlocksSection(
-                                blocks = dd.blocks,
-                                fallbackTitle = dd.title,
-                                fallbackPoster = dd.cover,
-                                sourceName = dd.source,
-                                horizontalPadding = 24.dp,
-                                onPlay = play,
-                            )
                         } else {
-                            if (dd.desc.isNotEmpty()) {
+                            if (dd.blocks.isNotEmpty()) {
+                                RichDetailBlocksSection(
+                                    blocks = dd.blocks,
+                                    fallbackTitle = dd.title,
+                                    fallbackPoster = dd.cover,
+                                    sourceName = dd.source,
+                                    horizontalPadding = 24.dp,
+                                    onPlay = play,
+                                )
+                            }
+                            // QA33: blocks and lines/episodes coexist; "暂无剧集" only when both empty.
+                            if (dd.blocks.isEmpty() || eps.isNotEmpty()) {
+                            if (dd.blocks.isEmpty() && dd.desc.isNotEmpty()) {
                                 Intro(dd.desc, horizontalPadding = 24.dp, topPadding = 20.dp, collapsedLines = 4)
                             }
                             EpisodeSection(
@@ -512,6 +515,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
                                 epCols = 10,
                                 groupSize = epGroupSize,
                             )
+                            }
                         }
                         if (dd.relatedSeries.size > 1) {
                             RelatedShelf(dd.relatedSeries, dd.seriesId, onOpenSeries, inset = 24.dp, cardWidth = 128.dp)
@@ -597,7 +601,7 @@ fun DetailScreen(seriesId: String, onBack: () -> Unit, onPlay: (String, Int) -> 
 
         // Smooth floating bottom play bar once primary CTA scrolls out of view (phone only)
         AnimatedVisibility(
-            !isTabletLayout && d?.blocks.isNullOrEmpty() && d?.nestedItems.isNullOrEmpty() && eps.isNotEmpty() && actionsOut,
+            !isTabletLayout && d?.nestedItems.isNullOrEmpty() && eps.isNotEmpty() && actionsOut,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 6.dp),
             enter = Motion.riseEnter(reduceMotion),
             exit = Motion.riseExit(reduceMotion),
@@ -1183,7 +1187,7 @@ private fun TabletPortraitHero(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (d.blocks.isEmpty() && d.nestedItems.isEmpty()) {
+                    if ((d.blocks.isEmpty() || d.episodes.isNotEmpty()) && d.nestedItems.isEmpty()) {
                         if (d.isUpcoming) {
                             PrimaryReserveButton(sid, d, Modifier.weight(1f), height = 50.dp)
                         } else {
@@ -1248,7 +1252,7 @@ private fun DetailBody(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (d.blocks.isEmpty() && d.nestedItems.isEmpty()) {
+            if ((d.blocks.isEmpty() || eps.isNotEmpty()) && d.nestedItems.isEmpty()) {
                 if (d.isUpcoming) {
                     PrimaryReserveButton(sid, d, Modifier.weight(1f), height = 48.dp)
                 } else {
@@ -1312,20 +1316,23 @@ private fun DetailBody(
             horizontalPadding = 20.dp,
             onOpenSeries = onOpenSeries,
         )
-    } else if (d.blocks.isNotEmpty()) {
-        RichDetailBlocksSection(
-            blocks = d.blocks,
-            fallbackTitle = d.title,
-            fallbackPoster = d.cover,
-            sourceName = d.source,
-            horizontalPadding = 20.dp,
-            onPlay = onPlay,
-        )
     } else {
-        if (d.desc.isNotEmpty()) Intro(d.desc)
-
-        val epCols = when (LocalLayoutMetrics.current.tier) { SizeTier.Compact -> 6; SizeTier.Medium -> 8; SizeTier.Expanded -> 10 }
-        EpisodeSection(d, sid, resume, eps, lineIndex, onLine, picker, onPlay, onOpenAllEpisodes, inset = 20.dp, epCols = epCols, groupSize = 30)
+        if (d.blocks.isNotEmpty()) {
+            RichDetailBlocksSection(
+                blocks = d.blocks,
+                fallbackTitle = d.title,
+                fallbackPoster = d.cover,
+                sourceName = d.source,
+                horizontalPadding = 20.dp,
+                onPlay = onPlay,
+            )
+        }
+        // QA33: blocks and lines/episodes coexist; "暂无剧集" only when both empty.
+        if (d.blocks.isEmpty() || eps.isNotEmpty()) {
+            if (d.blocks.isEmpty() && d.desc.isNotEmpty()) Intro(d.desc)
+            val epCols = when (LocalLayoutMetrics.current.tier) { SizeTier.Compact -> 6; SizeTier.Medium -> 8; SizeTier.Expanded -> 10 }
+            EpisodeSection(d, sid, resume, eps, lineIndex, onLine, picker, onPlay, onOpenAllEpisodes, inset = 20.dp, epCols = epCols, groupSize = 30)
+        }
     }
     if (d.relatedSeries.size > 1) RelatedShelf(d.relatedSeries, d.seriesId, onOpenSeries)
     if (d.cast.isNotEmpty()) CastShelf(d.cast, seriesId = sid, inset = 20.dp)

@@ -92,7 +92,7 @@ fun ProfileScreen(onOpenDetail: (String) -> Unit = {}, onOpenFeatureManagement: 
             ProfileRow("功能管理", Icons.Outlined.DashboardCustomize, null, onOpenFeatureManagement)
         }
         Spacer(Modifier.height(20.dp))
-        Text(message ?: "i短剧 · QA32   $ver", color = if (message != null) c.accent else c.secondary,
+        Text(message ?: "i短剧 · QA33   $ver", color = if (message != null) c.accent else c.secondary,
             fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }

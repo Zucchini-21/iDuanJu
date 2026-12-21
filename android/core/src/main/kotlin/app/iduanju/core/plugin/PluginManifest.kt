@@ -52,6 +52,10 @@ data class PluginManifest(
     val proxy: String? = null,
     val raw: JSONObject,
 ) {
+    // QA33: "blocks" is a recognised optional capability (detail().blocks rich content).
+    // Unknown capabilities are never rejected; known ones are listed for documentation/checks.
+    fun hasCapability(name: String): Boolean = name in capabilities
+    val supportsBlocks: Boolean get() = hasCapability(CAP_BLOCKS)
     val httpDomains get() = http
     val mediaDomains get() = media ?: http
     val prefersDirect: Boolean get() = proxy?.trim().equals("direct", ignoreCase = true)
@@ -113,6 +117,11 @@ data class PluginManifest(
 
     companion object {
         const val APP_VERSION = "1.6.50"
+        const val CAP_BLOCKS = "blocks"
+        val KNOWN_CAPABILITIES = setOf(
+            "detail", "play", "pages", "chapters", "content", "search", "home", "category",
+            "blocks", "paragraphComments", "reviews", "danmaku", "live", "login",
+        )
 
         fun decode(text: String): PluginManifest {
             val o = try { JSONObject(text) } catch (_: Exception) { throw PluginException.invalidManifest(listOf("manifest 不是合法 JSON")) }

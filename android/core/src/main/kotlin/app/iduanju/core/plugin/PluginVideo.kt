@@ -13,6 +13,15 @@ object PluginOut {
     val allowedHeaders = setOf("referer", "user-agent", "origin", "accept", "accept-language")
     fun s(v: Any?, max: Int = 300): String = when (v) { is String -> v; is Number -> v.toString(); else -> "" }.trim().take(max)
     fun url(v: Any?): String { val u = s(v, 2000); return if (u.startsWith("https://") || u.startsWith("http://")) u else "" }
+    // Image fields may carry inline data: URIs (QA33): plugin-decoded images with no direct link.
+    // Single image up to ~600KB binary (~800K base64 chars); cap at 1.5M chars, mime allow-listed.
+    private val DATA_IMAGE_RE = Regex("^data:image/(jpeg|jpg|png|webp|gif|avif);base64,[A-Za-z0-9+/=\\s]+$", RegexOption.IGNORE_CASE)
+    fun isDataImage(u: String): Boolean = u.length in 30..1_500_000 && DATA_IMAGE_RE.matches(u)
+    fun imageUrl(v: Any?): String {
+        val raw = (v as? String)?.trim().orEmpty()
+        if (raw.startsWith("data:", ignoreCase = true)) return if (isDataImage(raw)) raw else ""
+        return url(v)
+    }
     fun strings(v: Any?, max: Int = 30): List<String> { val a = v as? JSONArray ?: return emptyList(); return (0 until minOf(a.length(), max)).map { s(a.opt(it), 60) }.filter { it.isNotEmpty() } }
     fun headers(v: Any?): Map<String, String> { val o = v as? JSONObject ?: return emptyMap(); return o.keys().asSequence().filter { it.lowercase() in allowedHeaders }.associateWith { s(o.opt(it), 500) }.filterValues { value -> value.none { it.code<32 || it.code==127 } } }
     // Playback streams may carry a session cookie (e.g. site_video_key) the native player needs; covers/pages stay cookie-free.
@@ -53,6 +62,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
     }
 
     private fun cover(u: String, headers: Map<String, String> = emptyMap(), transform: JSONObject? = null): String {
+        if (PluginOut.isDataImage(u)) return u
         val h = runCatching { java.net.URI(u).host }.getOrNull() ?: return ""
         if (!allowsMediaHost(h)) return ""
         // Ciphertext CDNs (黄果 pic.gwvoos.com 等) must go through PluginMedia so the fetcher can decrypt even
@@ -71,7 +81,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val item = HGSeries(
             seriesId = sid(pid, id),
             title = title,
-            cover = cover(PluginOut.url(o.opt("cover")), PluginOut.headers(o.opt("coverHeaders")), transformOf(o.opt("coverTransform"))),
+            cover = cover(PluginOut.imageUrl(o.opt("cover")), PluginOut.headers(o.opt("coverHeaders")), transformOf(o.opt("coverTransform"))),
             subtitle = PluginOut.s(o.opt("remarks"), 40).ifEmpty { null },
             author = PluginOut.strings(o.opt("actors")).joinToString(" ").ifEmpty { PluginOut.s(o.opt("author"), 80).ifEmpty { null } },
             episodeCount = o.optInt("episodeCount", 0),
@@ -172,7 +182,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val actor = HGCelebrity(
             id = PluginOut.s(p.opt("id"), 80).ifEmpty { id },
             name = PluginOut.s(p.opt("name"), 80),
-            avatar = cover(PluginOut.url(p.opt("avatar")), PluginOut.headers(p.opt("avatarHeaders"))),
+            avatar = cover(PluginOut.imageUrl(p.opt("avatar")), PluginOut.headers(p.opt("avatarHeaders"))),
             role = PluginOut.s(p.opt("role"), 80),
             intro = PluginOut.s(p.opt("intro"), 2000),
             pluginId = pid,
@@ -180,7 +190,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val related = PluginOut.objs(o.opt("related"), 40).mapNotNull { r ->
             val rid = PluginOut.s(r.opt("id"), 80); val rname = PluginOut.s(r.opt("name"), 80)
             if (rid.isEmpty() || rname.isEmpty()) null else HGCelebrity(
-                id = rid, name = rname, avatar = cover(PluginOut.url(r.opt("avatar"))),
+                id = rid, name = rname, avatar = cover(PluginOut.imageUrl(r.opt("avatar"))),
                 role = PluginOut.s(r.opt("role"), 80), intro = PluginOut.s(r.opt("intro"), 500), pluginId = pid,
             )
         }
@@ -297,7 +307,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             val cname = PluginOut.s(c.opt("name"), 80)
             if (cname.isEmpty()) null else HGCelebrity(
                 id = PluginOut.s(c.opt("id"), 80), name = cname,
-                avatar = cover(PluginOut.url(c.opt("avatar"))),
+                avatar = cover(PluginOut.imageUrl(c.opt("avatar"))),
                 role = PluginOut.s(c.opt("role"), 80), intro = PluginOut.s(c.opt("intro"), 500),
                 pluginId = pid,
             )
@@ -334,7 +344,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
         val eps = if (isLiveDetail && parsedEps.isEmpty() && nested.isEmpty() && blocks.isEmpty()) {
             listOf(HGEpisode(ep = 1, vid = epVid(pid, id, id), duration = 0, title = title.ifBlank { id }))
         } else parsedEps
-        val resolvedCover = cover(PluginOut.url(o.opt("cover")), PluginOut.headers(o.opt("coverHeaders")), transformOf(o.opt("coverTransform")))
+        val resolvedCover = cover(PluginOut.imageUrl(o.opt("cover")), PluginOut.headers(o.opt("coverHeaders")), transformOf(o.opt("coverTransform")))
             .ifEmpty { nested.firstOrNull { it.cover.isNotEmpty() }?.cover.orEmpty() }
             .ifEmpty { hintCover }
         val resolvedDesc = org.jsoup.parser.Parser.unescapeEntities(PluginOut.s(o.opt("desc"), 4000), false)
@@ -593,6 +603,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             }
             fun hostAllowed(h: String): Boolean = !NetGuard.resolvesToBlocked(h) && (media.allows(h) || onCheckHost?.invoke(h) == true)
             fun safeImage(u: String, headers: Map<String, String> = emptyMap(), transform: JSONObject? = null): String {
+                if (PluginOut.isDataImage(u)) return u
                 val h = runCatching { java.net.URI(u).host }.getOrNull() ?: return ""
                 if (!hostAllowed(h)) return ""
                 return if (headers.isNotEmpty() || transform != null) PluginMedia.ref(pid, u, headers, transform) else u
@@ -607,7 +618,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                         out += HGDetailBlock.Text(id = "b$idx", text = rawText, heading = heading)
                     }
                     "image" -> {
-                        val u = PluginOut.url(item.opt("url"))
+                        val u = PluginOut.imageUrl(item.opt("url"))
                         val ref = safeImage(u, PluginOut.headers(item.opt("headers")), transformOfObj(item.opt("transform")))
                         if (ref.isEmpty()) continue
                         val caption = PluginOut.s(item.opt("caption"), 300).ifEmpty { null }
@@ -629,7 +640,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
                         val fmt = PluginOut.s(item.opt("format"), 16).lowercase().ifEmpty {
                             if (u.lowercase().contains(".m3u8")) "hls" else if (isAudio) "mp3" else "mp4"
                         }
-                        val posterUrl = PluginOut.url(item.opt("poster"))
+                        val posterUrl = PluginOut.imageUrl(item.opt("poster"))
                         val posterRef = if (posterUrl.isNotEmpty()) {
                             safeImage(
                                 posterUrl,

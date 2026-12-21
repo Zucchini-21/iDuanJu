@@ -42,6 +42,8 @@ class IdjApp : Application(), coil.ImageLoaderFactory {
         }
         .components {
             add(app.iduanju.plugin.PluginImageFetcher.Factory())
+            add(app.iduanju.plugin.DataImageFetcher.StringFactory())
+            add(app.iduanju.plugin.DataImageFetcher.UriFactory())
         }
         .crossfade(false).build()
 

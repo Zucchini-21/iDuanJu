@@ -259,3 +259,28 @@ class PluginImageFetcher(
         }
     }
 }
+
+/** Coil fetcher for inline `data:image/...;base64,...` plugin images (QA33): covers, detail blocks, lightbox. */
+class DataImageFetcher(private val dataUri: String, private val options: Options) : Fetcher {
+    override suspend fun fetch(): FetchResult {
+        val comma = dataUri.indexOf(',')
+        require(comma > 0) { "data URI 无效" }
+        val meta = dataUri.substring(0, comma).lowercase()
+        require(meta.startsWith("data:image/") && meta.contains(";base64")) { "只支持 data:image base64" }
+        val mime = meta.removePrefix("data:").substringBefore(';')
+        val b64 = dataUri.substring(comma + 1).filter { !it.isWhitespace() }
+        require(b64.length <= 1_500_000) { "data 图片过大" }
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        return SourceResult(ImageSource(Buffer().write(bytes), options.context), mime, DataSource.MEMORY)
+    }
+
+    class StringFactory : Fetcher.Factory<String> {
+        override fun create(data: String, options: Options, imageLoader: ImageLoader): Fetcher? =
+            if (data.startsWith("data:image/", ignoreCase = true)) DataImageFetcher(data, options) else null
+    }
+
+    class UriFactory : Fetcher.Factory<android.net.Uri> {
+        override fun create(data: android.net.Uri, options: Options, imageLoader: ImageLoader): Fetcher? =
+            if (data.scheme.equals("data", ignoreCase = true)) DataImageFetcher(data.toString(), options) else null
+    }
+}
