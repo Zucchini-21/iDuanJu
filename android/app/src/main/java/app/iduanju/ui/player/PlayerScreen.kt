@@ -179,7 +179,7 @@ private fun PlayerStage(
                 // QA36: sharp cover card in the centre over the blurred backdrop.
                 AsyncImage(
                     model = audioPoster, contentDescription = null,
-                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.62f).aspectRatio(1f)
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.88f).aspectRatio(1f)
                         .clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
                     contentScale = ContentScale.Crop,
                 )
