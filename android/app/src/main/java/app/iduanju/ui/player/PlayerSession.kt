@@ -207,6 +207,9 @@ class PlayerSession internal constructor(
         private set
     var firstFrame by mutableStateOf(false)
         private set
+    /** QA35: true when current media has no video track (radio/audio-only). */
+    var audioOnly by mutableStateOf(false)
+        private set
     var tags by mutableStateOf(TechTags())
         private set
     var videoAspect by mutableFloatStateOf(0f)
@@ -326,6 +329,7 @@ class PlayerSession internal constructor(
         override fun onPlayerError(e: PlaybackException) = onFailed(e)
         override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; wakePoll() }
         override fun onTracksChanged(tracks: Tracks) {
+            audioOnly = tracks.groups.isNotEmpty() && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
             tags = TechTags.from(player, quality)
             audioTracks = choices(tracks, C.TRACK_TYPE_AUDIO)
             textTracks = choices(tracks, C.TRACK_TYPE_TEXT)
