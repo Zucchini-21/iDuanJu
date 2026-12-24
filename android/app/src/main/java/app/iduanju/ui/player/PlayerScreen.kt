@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import app.iduanju.BuildConfig
 import app.iduanju.PipHost
 import app.iduanju.ui.UiEvidence
@@ -173,7 +175,14 @@ private fun PlayerStage(
             val audioPoster = if (isAudioStream) (curStream?.poster?.takeIf { it.isNotBlank() } ?: session.detail?.cover.orEmpty()) else ""
             if (audioPoster.isNotEmpty()) {
                 app.iduanju.ui.components.BlurredCover(audioPoster, Modifier.fillMaxSize().scale(1.25f), alpha = 1f)
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+                // QA36: sharp cover card in the centre over the blurred backdrop.
+                AsyncImage(
+                    model = audioPoster, contentDescription = null,
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.62f).aspectRatio(1f)
+                        .clip(RoundedCornerShape(20.dp)).border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
+                    contentScale = ContentScale.Crop,
+                )
             }
             DanmakuLayer(session, ui, dims, inPip)
         }
