@@ -420,6 +420,20 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             )
         }
         val topSubs = parseSubs(o.opt("subtitles"))
+        // QA34: poster for audio-only background; per-stream wins, top-level poster/cover fallback.
+        fun posterOf(raw: Any?): String? {
+            val v = PluginOut.url(raw)
+            if (v.isEmpty()) return null
+            if (v.startsWith("data:image/")) return v.takeIf { it.length <= 1_500_000 }
+            val uri = runCatching { java.net.URI(v) }.getOrNull(); val h = uri?.host
+            val bad = when {
+                uri == null || h == null || uri.scheme !in listOf("http", "https") -> true
+                NetGuard.isIPLiteral(h) -> NetGuard.isBlockedIP(h.trim('[', ']'))
+                else -> inst.host.fixture == null && NetGuard.resolvesToBlocked(h)
+            }
+            return if (bad) null else v
+        }
+        val topPoster = posterOf(o.opt("poster")) ?: posterOf(o.opt("cover"))
         val streams = PluginOut.objs(o.opt("streams"), 12).mapIndexedNotNull { i, st ->
             val u = PluginOut.url(st.opt("url"))
             val url = runCatching { java.net.URI(u) }.getOrNull(); val host = url?.host
@@ -462,7 +476,7 @@ class PluginVideo(val inst: PluginInstance, private val extraDomains: List<Strin
             }
             val h = PluginOut.streamHeaders(st.opt("headers")).toMutableMap()
             if (h.keys.none { it.equals("user-agent", true) }) h["User-Agent"] = inst.host.learnedUA ?: PluginHost.DEFAULT_UA
-            HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, subtitles = parseSubs(st.opt("subtitles")).ifEmpty { topSubs }, hlsManifest = inlineManifest)
+            HGStream("p$i", PluginOut.s(st.opt("name"), 40).ifEmpty { host }, u, key = key, kind = kind, headers = h, subtitles = parseSubs(st.opt("subtitles")).ifEmpty { topSubs }, hlsManifest = inlineManifest, poster = posterOf(st.opt("poster")) ?: topPoster)
         }
         val first = streams.firstOrNull() ?: throw ProviderException.upstream("插件没有返回可播放的公网 HTTP(S) 地址")
         return HGResolvedVideo(ep.vid, first.url, streams = streams, expiresAt = o.optLong("expiresAt"),

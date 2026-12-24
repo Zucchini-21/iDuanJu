@@ -155,7 +155,14 @@ private fun PlayerStage(
         // Never wrap live video + danmaku in a full-screen offscreen backdrop; player chrome uses smoked translucent surfaces.
         val backdrop: GlassBackdropState? = null
         Box(Modifier.fillMaxSize()) {
-            if (padCapable) {
+            // QA34: audio-only streams (radio) get a blurred poster background; video unchanged.
+            val curStream = session.stream
+            val isAudioStream = curStream != null && Regex("\\.(mp3|m4a|aac|flac|wav|ogg|opus)(\\?|$)", RegexOption.IGNORE_CASE).containsMatchIn(curStream.url)
+            val audioPoster = if (isAudioStream) (curStream.poster?.takeIf { it.isNotBlank() } ?: session.detail?.cover.orEmpty()) else ""
+            if (audioPoster.isNotEmpty()) {
+                app.iduanju.ui.components.BlurredCover(audioPoster, Modifier.fillMaxSize().scale(1.25f), alpha = 1f)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            } else if (padCapable) {
                 val haloCover = session.detail?.cover.orEmpty()
                 if (haloCover.isNotEmpty()) {
                     app.iduanju.ui.components.BlurredCover(haloCover, Modifier.fillMaxSize().scale(1.25f), alpha = 0.24f)

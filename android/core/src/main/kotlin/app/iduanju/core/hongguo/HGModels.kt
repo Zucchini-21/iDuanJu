@@ -159,6 +159,8 @@ data class HGStream(
     val lan: Boolean = true,
     /** Optional pre-resolved/rewritten HLS playlist text (e.g. plugins decrypting out-of-band AES-128 keys). */
     val hlsManifest: String? = null,
+    /** Poster/background image for audio-only streams (QA34). */
+    val poster: String? = null,
 ) {
     val id: String get() = streamId
 }
